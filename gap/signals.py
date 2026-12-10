@@ -58,11 +58,18 @@ E2E_SUPPORT = re.compile(r"(^|/)(page-objects?|pages|helpers?|utils?|scripts?|fi
                          r"benchmarks?|snaps|seeder|reporters?|common|shared|support|flows?)(/|$)", re.I)
 TEST_FILE = re.compile(
     r"(\.(test|spec|e2e|cy|stories)\.[A-Za-z0-9]+$)|(^|/)test_[^/]*\.py$|_test\.(go|py|rb)$|"
-    r"Test\.(java|kt)$|Tests?\.(cs|swift)$|\.feature$")
+    r"Test\.(java|kt)$|(^|/)Test[A-Z][^/]*\.(java|kt)$|Tests?\.(cs|swift)$|\.feature$")
 # `features/` is deliberately NOT here: it is a source-code convention in many apps
 # (apps/docs/features/...), and counting it drowned the real e2e suites.
-E2E_DIR = re.compile(r"(^|/)(e2e|end-to-end|playwright|cypress|integration-tests?|"
+E2E_DIR = re.compile(r"(^|/)(e2e|e2e[-_]tests?|end-to-end|playwright|cypress|integration[-_]tests?|"
                      r"acceptance|journeys|scenarios)(/|$)", re.I)
+# A bare `integration/` segment counts only for files that are tests by name: plenty of apps
+# keep product code in `integration/` (and `integrations/` is almost always product code).
+# Blind run 26 Nov: fx-private-relay `e2e-tests/` and Kill Bill
+# `beatrix/src/test/java/.../integration/TestXxx.java` got 0 e2e seeds.
+# Lowercase only: `components/interfaces/Integrations/Integration/` in Supabase studio is a
+# product folder of colocated unit tests and matched when this was case-insensitive.
+INTEGRATION_DIR = re.compile(r"(^|/)integration(/|$)")
 I18N_DIR = re.compile(r"(^|/)(i18n|l10n|locales?|translations?)(/|$)", re.I)
 
 CODE_EXT = {
@@ -254,7 +261,8 @@ def collect(root: Path) -> dict:
                 titles += [m.group(1).strip() for m in rx.finditer(text)]
             # Real e2e suites are the strongest signal; colocated unit tests are weak
             # (they describe components, not journeys) and must not outrank them.
-            bucket = e2e if (E2E_DIR.search(rel) or ext == ".feature") else unit
+            bucket = e2e if (E2E_DIR.search(rel) or ext == ".feature"
+                             or (TEST_FILE.search(rel) and INTEGRATION_DIR.search(rel))) else unit
             rec = bucket[key]
             rec["files"] += 1
             stem = re.sub(r"(\.(spec|test|e2e|cy|feature))?\.[A-Za-z0-9]+$", "", base)

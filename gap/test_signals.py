@@ -95,3 +95,30 @@ class TestSignals(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestE2ENaming(unittest.TestCase):
+    """Blind run 26 Nov 2026: fx-private-relay keeps its Playwright suite in `e2e-tests/` and
+    Kill Bill its end-to-end suite in `beatrix/src/test/java/.../integration/TestXxx.java`.
+    Both produced 0 e2e groups, so the explorer got no seeds and the coverage gate never ran."""
+
+    def dirs(self, files):
+        return [g["dir"] for g in sig.collect(make_repo(files))["e2e_groups"]]
+
+    def test_e2e_tests_dir_is_an_e2e_suite(self):
+        d = self.dirs({"e2e-tests/specs/relay-premium.spec.ts": "test('upgrade', async () => {})\n"})
+        self.assertEqual(len(d), 1)
+        self.assertIn("e2e-tests", d[0])
+
+    def test_java_test_prefix_classes_under_integration_are_e2e(self):
+        d = self.dirs({"beatrix/src/test/java/org/kb/beatrix/integration/TestInvoicePayment.java":
+                       "class TestInvoicePayment {}\n"})
+        self.assertEqual(len(d), 1)
+
+    def test_integration_dir_without_test_files_is_product_code(self):
+        self.assertEqual(self.dirs({"app/integration/stripe_client.rb": "class StripeClient; end\n"}), [])
+
+    def test_capitalised_integration_component_dir_is_not_e2e(self):
+        """Supabase studio: components/interfaces/Integrations/Integration/*.test.tsx are unit tests."""
+        self.assertEqual(self.dirs({"apps/studio/components/Integrations/Integration/Card.test.tsx":
+                                    "test('renders', () => {})\n"}), [])

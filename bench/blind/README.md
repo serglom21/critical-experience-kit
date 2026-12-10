@@ -41,6 +41,12 @@ later, stricter round; the ground-truth stubs stay empty.
   and the coverage gate never fires on them. Found from directory listings during setup, not
   from any score. Those two runs measure discovery when a repo's test naming is not recognised.
   Fix after scoring; verify on a fresh repo.
+  **Fixed 10 Dec 2026** (after the results below were recorded): `e2e-tests/` is an e2e dir;
+  a test-named file under a lowercase `integration/` segment counts as e2e; Java `TestXxx`
+  classes are test files. Seed check, no explore run: fx-private-relay 0 → 1 seed (6 test
+  names), killbill 0 → 1 seed (40 test names, the per-group cap); supabase unchanged (28);
+  metamask 392 → 401 test names (+`test/integration/confirmations`). A live run on a repo
+  outside this benchmark is still owed.
 
 ## Results (run 26 Nov 2026, kit frozen at 5510825, model anthropic/claude-sonnet-5.5, defaults)
 
