@@ -42,5 +42,30 @@ later, stricter round; the ground-truth stubs stay empty.
   from any score. Those two runs measure discovery when a repo's test naming is not recognised.
   Fix after scoring; verify on a fresh repo.
 
-## Results
-(fill in after runs)
+## Results (run 26 Nov 2026, kit frozen at 5510825, model anthropic/claude-sonnet-5.5, defaults)
+
+| Repo | Lang | Journeys kept | E2E coverage | Wall | Tokens in (cached) | Cost | Ended |
+|---|---|---|---|---|---|---|---|
+| supabase/auth | Go | 18 | 9 of 9 | 87 s | 362K (55K) | $0.62 | clean |
+| fx-private-relay | Python | 5 | no e2e seeds (known issue) | 141 s | 585K (140K) | $0.96 | clean |
+| indico | Python | 10 (2 dropped) | no e2e seeds | 113 s | 450K (117K) | $0.85 | clean |
+| chatwoot | Ruby | 9 | 10 of 10 | 124 s | 320K (99K) | $0.66 | clean |
+| killbill | Java | 9 | no e2e seeds (known issue) | 112 s | 329K (106K) | $0.56 | clean |
+| cli/cli | Go | 8 | 11 of 11 | 101 s | 361K (96K) | $0.95 | clean |
+
+Total $4.59. No crashes, retries or budget caps. Gate bounced once on chatwoot and cli/cli,
+resolved in one round each.
+
+**Review (informal).** The reviewer (Sergio Lombana, 10 Dec 2026) read all six outputs and
+judged every proposed journey relevant across all repos. Verdicts were not recorded per journey
+in `bench/review.py` sheets, so there is no critical/minor split, no step-quality score and no
+list of missed journeys. Read this as: no obviously wrong journey in 59 proposals on six unseen
+repos in four languages. It is not a precision or recall number.
+
+**What this does and does not show.**
+- Shows: the explorer runs unattended on Go, Python, Ruby and Java codebases it was never tuned
+  on, at under $1 a repo, and its proposals pass a human sniff test.
+- Does not show: recall. fx-private-relay proposed only 5 journeys with its e2e suite unseeded;
+  whether it missed flows that `e2e-tests/` covers was not checked.
+- Does not show: step quality. A journey can be the right journey with the wrong steps; that is
+  what the spec the customer's agent implements depends on.
