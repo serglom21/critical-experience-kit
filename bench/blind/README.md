@@ -45,8 +45,13 @@ later, stricter round; the ground-truth stubs stay empty.
   a test-named file under a lowercase `integration/` segment counts as e2e; Java `TestXxx`
   classes are test files. Seed check, no explore run: fx-private-relay 0 → 1 seed (6 test
   names), killbill 0 → 1 seed (40 test names, the per-group cap); supabase unchanged (28);
-  metamask 392 → 401 test names (+`test/integration/confirmations`). A live run on a repo
-  outside this benchmark is still owed.
+  metamask 392 → 401 test names (+`test/integration/confirmations`).
+  **Verified live 14 Dec 2026** on go-gitea/gitea @ 0e71889 (outside every benchmark, kit
+  1cb6383, defaults): `tests/integration` became seed S1 (39 test names, the per-folder cap
+  of ~250 files); before the fix only `tests/e2e` (37) would have been seeded. Gate bounced
+  twice (11 missing / 7 weak / 3 bad rejections, then 2 / 0 / 1), final coverage 77 of 77,
+  27 journeys kept, 0 dropped, 75/75 citations verified. 541 s, 1.44M tokens in (259K
+  cached), $3.27. Journeys not yet reviewed.
 
 ## Results (run 26 Nov 2026, kit frozen at 5510825, model anthropic/claude-sonnet-5.5, defaults)
 
