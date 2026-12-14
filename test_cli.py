@@ -25,6 +25,10 @@ CLI = KIT / "cli.py"
 def ce(*args: str, cwd: Path | None = None, env: dict | None = None,
        timeout: float = 180) -> subprocess.CompletedProcess:
     e = dict(os.environ)
+    # A developer's real proxy token or model key must never make a test call a model:
+    # `ce discover` picks the LLM explorer automatically when one is set.
+    for k in ("CE_PROXY_URL", "CE_PROXY_TOKEN", "OPENROUTER_API_KEY"):
+        e.pop(k, None)
     if env:
         e.update(env)
     return subprocess.run([sys.executable, str(CLI), *args], capture_output=True,
@@ -396,10 +400,31 @@ class TestDiscover(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             service = Path(d)
             (service / "main.go").write_text("package main\nfunc main() {}\n")
-            r = ce("discover", cwd=service)
+            r = ce("discover", "--explorer", "heuristic", cwd=service)
             self.assertEqual(r.returncode, 2, r.stderr)
             self.assertIn("ce init", r.stderr)
             self.assertFalse((service / "ce-work" / "journeys.yaml").exists())
+
+    def test_default_on_unsupported_language_writes_the_agent_task(self):
+        """With no proxy token or key, a Go repo used to get 'use ce init' and nothing else.
+        The default now hands the work to the customer's own agent, which reads any language."""
+        with tempfile.TemporaryDirectory() as d:
+            service = Path(d)
+            (service / "main.go").write_text("package main\nfunc main() {}\n")
+            r = ce("discover", "--no-sentry", cwd=service)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("explorer: task", r.stderr)
+            self.assertTrue((service / "ce-work" / "discovery-task.md").exists())
+            self.assertFalse((service / "ce-work" / "journeys.yaml").exists())
+
+    def test_default_on_js_without_a_key_says_it_fell_back(self):
+        with tempfile.TemporaryDirectory() as d:
+            service = Path(d)
+            self._checkout_service(service)
+            r = ce("discover", "--no-sentry", cwd=service)
+            self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+            self.assertIn("explorer: heuristic", r.stderr)
+            self.assertIn("much less accurate", r.stderr)
 
     def test_sentry_without_token_writes_mcp_prompt(self):
         with tempfile.TemporaryDirectory() as d:

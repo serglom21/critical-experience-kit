@@ -14,7 +14,7 @@ Run `ce <command> --help` for every flag. Commands write to `ce-work/` in the cu
 
 | Command | What it does | Main flags |
 |---|---|---|
-| `ce discover` | Finds journeys, reads existing instrumentation, prepares `ce-work/` | `--explorer heuristic\|task\|openrouter\|ingest`, `--discovery FILE`, `--no-sentry`, `--sentry --org ORG [--project P]`, `--model ID` |
+| `ce discover` | Finds journeys, reads existing instrumentation, prepares `ce-work/` | `--explorer auto\|openrouter\|task\|ingest\|heuristic` (default `auto`: see [Discovery](/discovery#pick-an-option)), `--discovery FILE`, `--no-sentry`, `--sentry --org ORG [--project P]`, `--model ID` |
 | `ce review` | Local page to keep journeys and rate their impact | `--stamp` (mark a hand-edited file as reviewed), `--no-browser`, `--port N` |
 | `ce report` | Gap check, profile and specs. Copies specs to `.agents/journeys/` | `--include-absent` |
 

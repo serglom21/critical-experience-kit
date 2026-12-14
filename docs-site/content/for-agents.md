@@ -22,19 +22,20 @@ Work out which of these three you are doing before acting.
 
 ```bash
 ce doctor
-ce discover --explorer openrouter --no-sentry     # or task + ingest, below
+ce discover --no-sentry      # picks the LLM if a proxy token or key is set; prints its choice
 ce review                                         # a HUMAN must do this step
 ce report
 ```
 
 - **Never set `business_impact`**, and never run `ce review --stamp` on the user's behalf unless they tell you they reviewed the journeys. The impact rating is a business decision. `ce report` refuses to run without it by design.
 - **Never edit application source** while running `ce`. Its outputs are `ce-work/` (gitignored) and `.agents/journeys/` (committed).
-- If the user has no proxy token or model key, use task mode (role 2): you read the code yourself.
+- If the user has no proxy token or model key, run `ce discover --explorer task` and act as the explorer (role 2): you read the code yourself. Then run `ce discover --explorer ingest --discovery ce-work/discovery.json`.
+- Install with `pip install git+https://github.com/serglom21/critical-experience-kit`, in a virtual environment.
 - Report `ce-work/discovery-report.md` to the user, including any test names left unaccounted for.
 
 ### 2. Task-mode discovery: you are the explorer
 
-The user ran `ce explore --repo . --mode task --out ce-work`, or asks you to find the journeys.
+The user ran `ce discover --explorer task` (or `ce explore --mode task`), or asks you to find the journeys.
 
 1. Read `ce-work/discovery-task.md`. **It is authoritative**: if anything below differs, follow that file. It ends with the evidence brief for this repo.
 2. Find the journeys by reading code. A journey is a goal completed across two or more steps or components, with a business consequence: money moves, identity is established or changed, a resource is provisioned or destroyed, data is created or lost, a message is delivered. Pages, components, utilities and settings toggles are not journeys.
@@ -44,7 +45,7 @@ The user ran `ce explore --repo . --mode task --out ce-work`, or asks you to fin
 6. Write the result to `ce-work/discovery.json`, then run:
 
 ```bash
-ce explore --repo . --ingest ce-work/discovery.json --out ce-work
+ce discover --explorer ingest --discovery ce-work/discovery.json --no-sentry
 ```
 
 7. Do not modify any source files.

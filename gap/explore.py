@@ -175,10 +175,11 @@ DELIVERY_EMIT = """\
 ## Delivery
 Write the JSON to `{out}/discovery.json`, then run:
 
-    ce explore --repo {repo_arg} --ingest {out}/discovery.json --out {out}
+    ce discover --repo {repo_arg} --out {out} --explorer ingest --discovery {out}/discovery.json --no-sentry
 
-That validates every citation against the repo and produces `journeys.yaml` for
-`ce intake`. Use your normal tools to read the repo; do not modify any source files."""
+That validates every citation against the repo and prepares `ce review`. (To validate
+only, without the rest of discovery: `ce explore --repo {repo_arg} --ingest {out}/discovery.json
+--out {out}`.) Use your normal tools to read the repo; do not modify any source files."""
 
 
 # --------------------------------------------------------------------------
@@ -661,6 +662,26 @@ def resolve_endpoint(env=None) -> tuple:
         url = base if base.endswith("/chat/completions") else base + "/api/v1/chat/completions"
         return url, env.get("CE_PROXY_TOKEN") or None, "proxy"
     return OPENROUTER_URL, env.get("OPENROUTER_API_KEY") or None, "openrouter"
+
+
+def choose_explorer(env=None, has_supported_source: bool = True) -> tuple:
+    """-> (explorer, reason) for `ce discover --explorer auto`, the default.
+
+    People who skipped `--explorer` used to get the name-based heuristic, which found 0 of 14
+    Supabase journeys in its top 5. Now: an LLM when a proxy token or model key is set; the
+    heuristic only where it works (JS/TS, Python) and nothing better is available; otherwise
+    the task for the customer's own agent, which works in any language and sends nothing."""
+    _, cred, via = resolve_endpoint(env)
+    if cred:
+        return "openrouter", ("using the ce proxy (CE_PROXY_URL + CE_PROXY_TOKEN)" if via == "proxy"
+                              else "using OPENROUTER_API_KEY")
+    missing = ("CE_PROXY_URL is set but CE_PROXY_TOKEN is not" if via == "proxy"
+               else "no CE_PROXY_TOKEN or OPENROUTER_API_KEY")
+    if has_supported_source:
+        return "heuristic", (f"{missing}; falling back to name-based rules (JS/TS and Python only, "
+                             "much less accurate). Set a proxy token, or use --explorer task.")
+    return "task", (f"{missing}, and this language needs a model; writing a task for your own "
+                    "coding agent instead (nothing leaves this machine).")
 
 
 def _http_error_hint(code: int, body: str, via: str = "openrouter") -> str:

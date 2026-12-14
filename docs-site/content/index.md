@@ -12,7 +12,7 @@ order: 1
 
 | Step | Command | Who | Result |
 |---|---|---|---|
-| 1. Install | `pip install …` | Once per machine | `ce` on your path |
+| 1. Install | `pip install git+…` | Once per machine | `ce` on your path |
 | 2. Find journeys | `ce discover` | SE or customer, in the service repo | Candidate journeys |
 | 3. Choose them | `ce review` | **A person who knows the business** | 2–3 journeys, each with an impact rating |
 | 4. Write specs | `ce report` | Same | `.agents/journeys/<id>-SPEC.md` |
@@ -21,15 +21,16 @@ order: 1
 
 ## 1. Install
 
-Python 3.9 or later. From the wheel your SE sent, or from a clone of the kit:
+Python 3.9 or later. A virtual environment keeps it separate from the service's own packages:
 
 ```bash
-pip install critical_experience_kit-0.1.0-py3-none-any.whl   # or: pip install -e /path/to/kit
+python3 -m venv ~/.venvs/ce && source ~/.venvs/ce/bin/activate
+pip install git+https://github.com/serglom21/critical-experience-kit
 cd /path/to/your-service
 ce doctor          # shows what is installed and what is missing
 ```
 
-If `ce` is not found, Python's scripts folder is not on your `PATH`. Open a new shell, or run `python3 /path/to/kit/cli.py` instead of `ce`.
+To update later, run the same `pip install` with `--upgrade`. If `ce` is not found, the virtual environment isn't active: run the `source` line again in each new shell.
 
 ## 2. Find journeys
 
@@ -38,12 +39,12 @@ Run from the service root. Working files go to `ce-work/`; add it to `.gitignore
 ```bash
 export CE_PROXY_URL={{PROXY_URL}}
 export CE_PROXY_TOKEN=cep_...            # ask your SE for one
-ce discover --explorer openrouter --no-sentry
+ce discover --no-sentry
 ```
 
-An LLM reads the code through the hosted proxy, and every file and line it cites is checked. This works in any language and takes 2–15 minutes. Model usage is usually under $1 per repo.
+With a proxy token set, an LLM reads the code through the hosted proxy, and every file and line it cites is checked. This works in any language and takes 2–15 minutes. Model usage is usually under $1 per repo. The first line of output says which method `ce` picked and why.
 
-If the customer's policy allows only their own model, use task mode: their agent reads the code and `ce` checks its answer. Nothing leaves the machine through `ce`. See [Discovery](/discovery) for both options and exactly what is sent where.
+If the customer's policy allows only their own model, run `ce discover --explorer task` instead. It writes instructions for their coding agent, which reads the code; `ce` then checks the answer. Nothing leaves the machine through `ce`. See [Discovery](/discovery) for both options and exactly what is sent where.
 
 ## 3. Choose journeys
 
@@ -66,6 +67,8 @@ ce report
 ```
 
 This writes one spec per kept journey to `.agents/journeys/<id>-SPEC.md`. **Commit those.** It also adds, if missing, a pointer in `AGENTS.md`, a Cursor rule, the Warden skill and `warden.toml`. Everything else stays in `ce-work/`. Don't commit that folder.
+
+If a kept journey has **no instrumentation at all** yet, `ce report` skips it and says so: by default those start with a conversation, not a gap list. To write a spec from scratch anyway, run `ce report --include-absent`.
 
 A spec lists exactly which spans and attributes to add, which Sentry APIs to use, and how to verify the result. Its sections are described in the [Reference](/reference#the-spec).
 

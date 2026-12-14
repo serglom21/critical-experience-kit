@@ -692,13 +692,14 @@ def cmd_discover(argv: list[str]) -> int:
     ap.add_argument("--out", default=WORK_DIRNAME,
                     help="Work directory for artifacts. Gitignored.")
     ap.add_argument("--max-journeys", type=int, default=6)
-    ap.add_argument("--explorer", choices=["heuristic", "task", "openrouter", "ingest"],
-                    default="heuristic",
-                    help="How journeys are discovered. heuristic: the original "
-                         "JS/TS+Python rules. task: emit a task for YOUR agent/model "
-                         "(no network). openrouter: run the exploration with an LLM "
-                         "(needs OPENROUTER_API_KEY). ingest: validate the discovery.json "
-                         "your agent wrote (--discovery). All but heuristic work on any language.")
+    ap.add_argument("--explorer", choices=["auto", "heuristic", "task", "openrouter", "ingest"],
+                    default="auto",
+                    help="How journeys are discovered. auto (default): openrouter when "
+                         "CE_PROXY_URL+CE_PROXY_TOKEN or OPENROUTER_API_KEY is set, else "
+                         "heuristic for JS/TS/Python, else task. openrouter: an LLM explores "
+                         "(via the ce proxy or OpenRouter). task: write a task for YOUR "
+                         "agent/model (no network). ingest: validate the discovery.json your "
+                         "agent wrote (--discovery). heuristic: name-based JS/TS+Python rules.")
     ap.add_argument("--discovery", type=Path,
                     help="discovery.json written by your agent, with --explorer ingest.")
     ap.add_argument("--model", help="OpenRouter model id, with --explorer openrouter "
@@ -721,6 +722,10 @@ def cmd_discover(argv: list[str]) -> int:
 
     sys.path.insert(0, str(KIT / "gap"))
     from propose import has_supported_source  # noqa: WPS433
+    if args.explorer == "auto":
+        from explore import choose_explorer  # noqa: WPS433
+        args.explorer, why = choose_explorer(os.environ, has_supported_source(repo))
+        print(f"explorer: {args.explorer} ({why})", file=sys.stderr)
     # The language gate belongs to the heuristic only. An LLM explorer reads any language.
     if args.explorer == "heuristic" and not has_supported_source(repo):
         print("error: no JavaScript/TypeScript or Python source in this tree. "
@@ -751,7 +756,12 @@ def cmd_discover(argv: list[str]) -> int:
     else:
         ex = ["--repo", str(repo), "--out", str(work)]
         if args.explorer == "task":
-            return delegate(STAGES["explore"], ex + ["--mode", "task"])
+            rc = delegate(STAGES["explore"], ex + ["--mode", "task"])
+            if rc == 0:
+                print(f"\nWhen your agent has written {work}/discovery.json, continue with:\n"
+                      f"  ce discover --explorer ingest --discovery {work}/discovery.json",
+                      file=sys.stderr)
+            return rc
         if args.explorer == "ingest":
             if not args.discovery:
                 print("error: --explorer ingest needs --discovery <discovery.json>.",

@@ -16,7 +16,13 @@ Discovery answers one question: which flows in this codebase have a **business c
 | **Task mode** (`task`, then `ingest`) | The customer's own coding agent | Nothing, through `ce` | The customer allows only their approved model |
 | **Name-based** (`heuristic`) | Nobody; rules over file and folder names | Nothing | No model is allowed at all. JS/TS and Python only, and much less accurate. |
 
-`heuristic` is still the default when you run plain `ce discover`, for backwards compatibility. Pass `--explorer` explicitly.
+Plain `ce discover` picks for you and prints which method it chose and why:
+
+1. a proxy token (`CE_PROXY_URL` + `CE_PROXY_TOKEN`) or `OPENROUTER_API_KEY` is set → the LLM;
+2. otherwise, in JS/TS or Python → name-based, with a warning that it is much less accurate;
+3. otherwise → task mode, so another language still gets an answer.
+
+Pass `--explorer` to choose yourself.
 
 ## Using the hosted proxy
 
@@ -25,7 +31,7 @@ Discovery answers one question: which flows in this codebase have a **business c
 ```bash
 export CE_PROXY_URL={{PROXY_URL}}
 export CE_PROXY_TOKEN=cep_...
-ce discover --explorer openrouter --no-sentry
+ce discover --no-sentry
 ```
 
 The first line of output ends with `via the ce proxy`. With `CE_PROXY_URL` set, `ce` never sends an `OPENROUTER_API_KEY`, even if one is set.
@@ -41,7 +47,7 @@ You can also use your own OpenRouter key instead of the proxy: set `OPENROUTER_A
 ## Using task mode
 
 ```bash
-ce explore --repo . --mode task --out ce-work
+ce discover --explorer task
 ```
 
 This writes `ce-work/discovery-task.md`: the instructions plus an evidence brief for this repo. Give it to the coding agent, for example `@ce-work/discovery-task.md` in Cursor. The agent reads the code and writes `ce-work/discovery.json`. Then:
