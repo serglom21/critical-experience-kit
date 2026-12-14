@@ -890,6 +890,14 @@ def cmd_report(argv: list[str]) -> int:
         except (OSError, json.JSONDecodeError):
             include_absent = False
 
+    # supabase/auth: 3 journeys kept, 11 specs published — the other 8 were left in
+    # ce-work/specs/ by an earlier run and got copied to .agents/journeys/ as if current.
+    specs_dir = work / "specs"
+    if specs_dir.is_dir():
+        for pat in ("*-SPEC.md", "*-WHY.md", "*-RUBRIC.json"):
+            for old in specs_dir.glob(pat):
+                old.unlink()
+
     spec_argv = [
         "--resolved", str(resolved), "--gap", str(gap_json),
         "--out-dir", str(work / "specs"), "--rubric",

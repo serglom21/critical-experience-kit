@@ -98,7 +98,7 @@ claude -p "Implement .agents/journeys/<id>-SPEC.md against this repo. Only §4. 
 
 Span names and attribute keys must match the spec exactly. A typo causes no error, just missing data. Don't ask an agent to "add Sentry tracing" in general, and don't implement several journeys in one session.
 
-The spec's API section (§5) covers JavaScript/TypeScript and Python. In other languages the spans and attributes are still right, but the agent maps them to that language's Sentry SDK itself.
+The spec's API section (§5) covers JavaScript/TypeScript, Python and Go. If the service has no Sentry SDK yet, the spec starts with a setup step for it. In other languages (Ruby, Java, …) the spans and attributes are still right, but the agent maps them to that language's Sentry SDK itself.
 
 ## 6. Check the pull request
 

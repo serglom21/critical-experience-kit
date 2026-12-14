@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from publish import _glob_from_step, _warden_paths, _warden_toml  # noqa: E402
+from publish import _copy_specs, _glob_from_step, _warden_paths, _warden_toml  # noqa: E402
 
 
 class TestWardenPaths(unittest.TestCase):
@@ -48,3 +48,24 @@ class TestWardenPaths(unittest.TestCase):
             }))
             paths = _warden_paths(work, ["refunds"])
             self.assertEqual(paths, ["app/refunds/**/*.py"])
+
+
+class TestStaleSpecs(unittest.TestCase):
+    """supabase/auth: 3 journeys kept, 11 specs in .agents/journeys/."""
+
+    def test_leftover_published_specs_are_named_not_deleted(self):
+        import contextlib
+        import io
+        d = Path(tempfile.mkdtemp())
+        (d / "work" / "specs").mkdir(parents=True)
+        (d / "work" / "specs" / "sign_up-SPEC.md").write_text("x")
+        (d / "repo" / ".agents" / "journeys").mkdir(parents=True)
+        old = d / "repo" / ".agents" / "journeys" / "invite_user-SPEC.md"
+        old.write_text("old")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            ids = _copy_specs(d / "work", d / "repo")
+        self.assertEqual(ids, ["sign_up"])
+        self.assertTrue(old.exists())
+        self.assertIn("invite_user-SPEC.md", err.getvalue())
+

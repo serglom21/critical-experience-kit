@@ -238,3 +238,50 @@ class TestAbsentJourneys(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertTrue((d / "specs" / "checkout-SPEC.md").exists())
 
+
+class TestGoAndStateB(unittest.TestCase):
+    """supabase/auth: a Go service with no Sentry SDK got a spec documenting @sentry/* v10,
+    forbidding span.setData (Go's attribute API), telling the agent not to modify an
+    init() that did not exist, and forbidding the dependency it needed."""
+
+    NO_SDK_GO = {"sdk": {"any_sdk_present": False, "javascript": {}, "python": {}, "go": {}},
+                 "source_languages": ["go", "javascript"],
+                 "source_language_files": {"go": 413, "javascript": 3}}
+
+    def spec(self, observed):
+        sdks = gen.detect_sdks(observed, ["auto"])
+        return sdks, render_spec(_rj(), _gj(), {"org": "t", "stats_period": "x"}, sdks, observed)
+
+    def test_dominant_language_wins_when_no_sdk(self):
+        self.assertEqual(gen.detect_sdks(self.NO_SDK_GO, ["auto"]), ["go"])
+
+    def test_installed_go_sdk_is_detected(self):
+        obs = {"sdk": {"any_sdk_present": True, "go": {"imported": True}}}
+        self.assertEqual(gen.detect_sdks(obs, ["auto"]), ["go"])
+
+    def test_go_spec_uses_go_apis_only(self):
+        _, text = self.spec(self.NO_SDK_GO)
+        self.assertIn("`sentry-go`", text)
+        self.assertIn("span.SetData(", text)
+        self.assertIn("root.Description", text)
+        self.assertNotIn("Sentry.startSpan", text)
+        self.assertNotIn("| `span.setData(...)` |", text)   # the JS row that forbade Go's API
+
+    def test_state_b_asks_for_setup_not_to_preserve_init(self):
+        _, text = self.spec(self.NO_SDK_GO)
+        self.assertIn("MUST be installed and initialised", text)
+        self.assertIn("### Setup", text)
+        self.assertIn("go get github.com/getsentry/sentry-go", text)
+        self.assertNotIn("Existing `Sentry.init()` options", text)
+        self.assertNotIn("refactor unrelated code; add dependencies", text)
+        self.assertIn("Not installed", text)
+
+    def test_with_an_sdk_the_init_guard_stays(self):
+        obs = {"sdk": {"any_sdk_present": True, "javascript": {"imported": True}}}
+        _, text = self.spec(obs)
+        self.assertIn("Existing `Sentry.init()` options", text)
+        self.assertNotIn("### Setup", text)
+
+    def test_telemetry_observed_is_never_state_b(self):
+        self.assertFalse(gen.sdk_absent({"span_names": []}))
+

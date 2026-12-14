@@ -43,6 +43,7 @@ sys.path.insert(0, str(HERE.parent / "eval"))
 
 JS_SUFFIX = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
 PY_SUFFIX = {".py"}
+GO_SUFFIX = {".go"}
 SKIP_DIRS = {"node_modules", ".git", "dist", "build", ".next", "coverage", "venv",
              ".venv", "__pycache__", "site-packages", ".tox", "target", "vendor",
              ".aws", ".ssh", ".gnupg", ".secrets", ".env"}
@@ -85,6 +86,41 @@ def _iter_files(root: Path, suffixes: set[str]):
         if _is_secret_path(p):
             continue
         yield p
+
+
+GO_IMPORT = re.compile(r'"github\.com/getsentry/sentry-go(?:/[\w./-]+)?"')
+GO_INIT = re.compile(r"\bsentry\.Init\s*\(")
+GO_TX = re.compile(r'\bsentry\.StartTransaction\s*\([^,]+,\s*"([^"]+)"')
+GO_DESC = re.compile(r'\.Description\s*=\s*"([^"]+)"')
+GO_DATA = re.compile(r'\.SetData\(\s*"([^"]+)"\s*,\s*([^)\n]+)\)')
+
+
+def scan_go(root: Path) -> tuple[dict[str, str], dict[str, list[str]], bool, bool]:
+    """sentry-go, by regex. supabase/auth (Go) was scanned as 'no SDK, no source
+    languages', so its spec documented the JavaScript SDK. Span names in sentry-go are the
+    transaction name for a root and `Description` for a child; attributes are `SetData`.
+    Test files are skipped: their spans are not the product's."""
+    names: dict[str, str] = {}
+    attrs: dict[str, list[str]] = {}
+    imported = initialised = False
+    for p in _iter_files(root, GO_SUFFIX):
+        if p.name.endswith("_test.go"):
+            continue
+        try:
+            text = p.read_text(errors="ignore")
+        except OSError:
+            continue
+        if "sentry" not in text:
+            continue
+        imported = imported or bool(GO_IMPORT.search(text))
+        initialised = initialised or bool(GO_INIT.search(text))
+        for m in GO_TX.finditer(text):
+            names.setdefault(m.group(1), "")
+        for m in GO_DESC.finditer(text):
+            names.setdefault(m.group(1), "")
+        for m in GO_DATA.finditer(text):
+            attrs.setdefault(m.group(1), []).append(m.group(2).strip())
+    return names, attrs, imported, initialised
 
 
 def scan_python(root: Path) -> tuple[dict[str, str], dict[str, list[str]], bool, bool]:
@@ -175,10 +211,11 @@ def guess_type(values: list[str]) -> str:
 def build(root: Path, org: str) -> dict:
     js_names, js_attrs, js_imp, js_init = scan_js(root)
     py_names, py_attrs, py_imp, py_init = scan_python(root)
+    go_names, go_attrs, go_imp, go_init = scan_go(root)
 
-    names = {**js_names, **py_names}
+    names = {**js_names, **py_names, **go_names}
     attrs: dict[str, list[str]] = {}
-    for d in (js_attrs, py_attrs):
+    for d in (js_attrs, py_attrs, go_attrs):
         for k, v in d.items():
             attrs.setdefault(k, []).extend(v)
 
@@ -201,11 +238,12 @@ def build(root: Path, org: str) -> dict:
         })
 
     langs: set[str] = set()
-    for p in _iter_files(root, JS_SUFFIX | PY_SUFFIX):
-        if p.suffix in JS_SUFFIX:
-            langs.add("javascript")
-        elif p.suffix in PY_SUFFIX:
-            langs.add("python")
+    lang_files: dict[str, int] = {}
+    for p in _iter_files(root, JS_SUFFIX | PY_SUFFIX | GO_SUFFIX):
+        lang = ("javascript" if p.suffix in JS_SUFFIX else
+                "python" if p.suffix in PY_SUFFIX else "go")
+        langs.add(lang)
+        lang_files[lang] = lang_files.get(lang, 0) + 1
 
     return {
         "org": org,
@@ -224,13 +262,16 @@ def build(root: Path, org: str) -> dict:
         "sdk": {
             "javascript": {"imported": js_imp, "initialised": js_init},
             "python": {"imported": py_imp, "initialised": py_init},
+            "go": {"imported": go_imp, "initialised": go_init},
             # `init(...)` counts as presence on its own: an import can be missed by
             # a regex (aliased, re-exported, comma-separated), but an init call is
             # unambiguous proof the SDK is in the tree.
-            "any_sdk_present": js_imp or py_imp or js_init or py_init,
-            "any_sdk_initialised": js_init or py_init,
+            "any_sdk_present": js_imp or py_imp or js_init or py_init or go_imp or go_init,
+            "any_sdk_initialised": js_init or py_init or go_init,
         },
         "source_languages": sorted(langs),
+        # A Go service with a few helper .js files must get the Go spec, not both.
+        "source_language_files": lang_files,
         "_provenance": {
             "source": f"static code scan of {root} (gap/code_scan.py)",
             "means": "instrumentation that was WRITTEN. It does not show whether the "
@@ -280,7 +321,7 @@ def main(argv: list[str] | None = None) -> int:
             print("Sentry SDK is imported but no `init(...)` call was found — "
                   "check whether initialisation lives in config or a framework hook.",
                   file=sys.stderr)
-        langs = [k for k in ("javascript", "python")
+        langs = [k for k in ("javascript", "python", "go")
                  if sdk[k]["imported"] or sdk[k]["initialised"]]
         print(f"scanned {root} · SDK: {', '.join(langs) or 'none'} · "
               f"{n_spans} span name(s) · {n_user} customer-defined attribute(s) → {args.out}",
