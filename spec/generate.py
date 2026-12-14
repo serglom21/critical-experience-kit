@@ -999,6 +999,7 @@ def main(argv: list[str] | None = None) -> int:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     written: list[str] = []
+    absent: list = []
 
     for gj in gapdoc["journeys"]:
         rj = by_id.get(gj["id"])
@@ -1010,6 +1011,7 @@ def main(argv: list[str] | None = None) -> int:
         if gj["coverage_state"] == "absent" and not args.include_absent:
             print(f"skip {gj['id']}: not instrumented at all — needs a kickoff, not a "
                   "gap-driven spec (use --include-absent to override)", file=sys.stderr)
+            absent.append(gj["id"])
             continue
         actionable = [f for f in gj["findings"]
                       if not f["passed"] and f["rule"] in ACTIONABLE]
@@ -1037,7 +1039,15 @@ def main(argv: list[str] | None = None) -> int:
               f"{why_path.name}{note}", file=sys.stderr)
 
     if not written:
-        print("error: nothing to generate.", file=sys.stderr)
+        if absent:
+            # First run on Supabase: both kept journeys had zero spans, so the only output was
+            # "error: nothing to generate." with no way forward. Name the way forward.
+            print(f"error: nothing to generate. {len(absent)} kept journey(s) have no "
+                  f"instrumentation yet ({', '.join(absent)}). To write specs that start from "
+                  "nothing, re-run with --include-absent (`ce report --include-absent`).",
+                  file=sys.stderr)
+        else:
+            print("error: nothing to generate.", file=sys.stderr)
         return 2
     return 0
 

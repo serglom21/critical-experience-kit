@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from generate import detect_sdks, render_spec, render_why  # noqa: E402
+import generate as gen  # noqa: E402
 
 
 def _rj() -> dict:
@@ -206,3 +207,34 @@ class TestCompanionSignals(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TestAbsentJourneys(unittest.TestCase):
+    """First run on Supabase: both kept journeys had zero spans. `ce report` printed
+    'error: nothing to generate.' and stopped, with no hint that --include-absent exists."""
+
+    def _run(self, *extra):
+        import contextlib
+        import io
+        import json as _json
+        import tempfile
+        d = Path(tempfile.mkdtemp())
+        (d / "resolved.json").write_text(_json.dumps({"journeys": [_rj()]}))
+        (d / "gap.json").write_text(_json.dumps({"org": "demo", "stats_period": "static scan", "journeys": [_gj()]}))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = gen.main(["--resolved", str(d / "resolved.json"), "--gap", str(d / "gap.json"),
+                           "--out-dir", str(d / "specs"), *extra])
+        return rc, err.getvalue(), d
+
+    def test_error_names_the_way_forward(self):
+        rc, err, _ = self._run()
+        self.assertEqual(rc, 2)
+        self.assertIn("no instrumentation yet (checkout)", err)
+        self.assertIn("ce report --include-absent", err)
+
+    def test_include_absent_writes_the_spec(self):
+        rc, _, d = self._run("--include-absent")
+        self.assertEqual(rc, 0)
+        self.assertTrue((d / "specs" / "checkout-SPEC.md").exists())
+

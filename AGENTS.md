@@ -19,7 +19,7 @@ the agent and Warden need are copied to tracked `.agents/journeys/`. See
 Discovery: `propose` (heuristic, JS/TS + Python) or `explore` (LLM, any language; task mode
 hands the work to the customer's own agent). Pipeline: `propose|explore → intake → scan|local|snapshot → gap → profile → spec → diff`,
 plus `grade`/`eval`/`runtime` for verifying the spec works and `registry` for
-OTel semconv output. Customer wrappers: `discover` (propose+scan+intake),
+OTel semconv output. Customer wrappers: `discover` (explore or propose, picked by `--explorer auto`; + scan + intake),
 `review` (keep/drop + business_impact), `report` (gap+profile+spec+publish).
 
 ## Invariants — do not break these

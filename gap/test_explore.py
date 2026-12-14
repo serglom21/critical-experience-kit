@@ -563,6 +563,22 @@ class TestRun5Fixes(unittest.TestCase):
         self.assertTrue(cp.exists())
 
 
+class TestChooseExplorer(unittest.TestCase):
+    def test_proxy_token_or_key_means_the_llm(self):
+        self.assertEqual(ex.choose_explorer({"CE_PROXY_URL": "https://p", "CE_PROXY_TOKEN": "t"})[0], "openrouter")
+        self.assertIn("ce proxy", ex.choose_explorer({"CE_PROXY_URL": "https://p", "CE_PROXY_TOKEN": "t"})[1])
+        self.assertEqual(ex.choose_explorer({"OPENROUTER_API_KEY": "sk"}, False)[0], "openrouter")
+
+    def test_nothing_set_falls_back_by_language(self):
+        self.assertEqual(ex.choose_explorer({}, True)[0], "heuristic")
+        self.assertEqual(ex.choose_explorer({}, False)[0], "task")
+
+    def test_proxy_url_without_token_is_named_in_the_reason(self):
+        kind, why = ex.choose_explorer({"CE_PROXY_URL": "https://p", "OPENROUTER_API_KEY": "sk"}, True)
+        self.assertEqual(kind, "heuristic")       # never falls back to sending the direct key
+        self.assertIn("CE_PROXY_TOKEN is not", why)
+
+
 class TestProxyEndpoint(unittest.TestCase):
     """The packaged CLI must not carry the OpenRouter key; a hosted proxy holds it."""
 

@@ -122,7 +122,8 @@ ce spec --resolved resolved.json --gap gap.json --out-dir specs --rubric
 ## Install and run against a service
 
 ```bash
-pip install .               # or: pip install -e .  (editable, for kit development)
+pip install git+https://github.com/serglom21/critical-experience-kit   # customers and SEs
+pip install -e .            # kit development, from a clone
 ce doctor                   # what's installed, what's missing, and what each gap blocks
 ce discover                 # from the service root — writes ce-work/
 ```
@@ -152,7 +153,8 @@ ce explore --repo . --mode task --out ce-work           # writes ce-work/discove
 #    their agent reads the repo, writes ce-work/discovery.json, then:
 ce explore --repo . --ingest ce-work/discovery.json --out ce-work
 
-# B. an LLM explores here, through the hosted ce proxy (holds the OpenRouter key; see proxy/)
+# B. an LLM explores here, through the hosted ce proxy (holds the OpenRouter key; see proxy/).
+#    Plain `ce discover` picks this automatically when the token is set.
 export CE_PROXY_URL=https://<project>.vercel.app CE_PROXY_TOKEN=cep_...
 ce explore --repo . --mode openrouter --out ce-work
 #    or straight to OpenRouter with your own key (development):

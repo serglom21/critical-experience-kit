@@ -1,47 +1,65 @@
 # Run `ce` on your service
 
-This kit reads your source, proposes the business journeys it can see, and writes
-a Sentry instrumentation spec for **your** coding agent. It does **not** modify
-application code, upload source, or call an LLM.
+This kit reads your source, finds the business journeys in it, and writes a Sentry
+instrumentation spec for **your** coding agent. It does **not** modify application code.
+
+Whether an LLM reads your code depends on how you run discovery, and you choose:
+
+- **Task mode** (`ce discover --explorer task`): your own coding agent, with the model
+  your company already approved, reads the code. `ce` sends nothing anywhere.
+- **Hosted proxy** (`CE_PROXY_URL` + `CE_PROXY_TOKEN`): an LLM reads the code. The
+  excerpts it chooses to read (usually tens of files) go through Sentry's proxy to
+  OpenRouter and the model provider. The proxy does not store or log them.
+- **Name-based** (`--explorer heuristic`): no model at all. JS/TS and Python only, and
+  much less accurate.
+
+Full docs, including what each mode sends: https://ce-docs.sentry.dev
 
 ## What leaves the machine
 
-Nothing, on the default path (`discover` / `review` / `report`). Live Sentry
-fetch is opt-in.
-
 | Command | Reads | Writes | Network |
 | --- | --- | --- | --- |
-| `ce discover` | your source (`node_modules`, `.git`, `dist`, `venv`, secrets skipped) | `ce-work/` only | none unless `--sentry` |
+| `ce discover --explorer task` | your source (dependencies, build output, secrets skipped) | `ce-work/` only | none |
+| `ce discover` with a proxy token | your source | `ce-work/` only | **code excerpts the model reads** go to the model provider via the proxy |
+| `ce discover --explorer heuristic` | your source | `ce-work/` only | none |
+| `ce discover --sentry`, `ce snapshot` | Sentry API | `ce-work/` | Sentry (needs `SENTRY_AUTH_TOKEN`) |
 | `ce review` | `ce-work/journeys.yaml` | that YAML + `.reviewed` | localhost only |
 | `ce report` | `ce-work/` | `ce-work/` plus tracked `.agents/journeys/` | none |
-| `ce snapshot` | Sentry API | `ce-work/` | Sentry (needs `SENTRY_AUTH_TOKEN`) |
 | `ce local` | drives *your* command | `ce-work/` | localhost collector only |
 
 ## Install
 
-Python **3.9+**, installed from [python.org](https://www.python.org/downloads/)
-(not Docker — `ce` is a local CLI). From the wheel your SE sent:
+Python **3.9+**. In a virtual environment:
 
 ```bash
-pip install critical_experience_kit-0.1.0-py3-none-any.whl
+python3 -m venv ~/.venvs/ce && source ~/.venvs/ce/bin/activate
+pip install git+https://github.com/serglom21/critical-experience-kit
 cd /path/to/your-service
 ce doctor
 ```
 
-If `ce` is not found after pip, Python's scripts directory is not on `PATH`.
-Open a new shell, or run `python3 -m pip show -f critical-experience-kit` and
-add the directory that contains `ce` to `PATH`.
+If `ce` is not found, the virtual environment is not active in this shell: run the
+`source` line again.
 
 ## 1. Discover
 
 ```bash
-ce discover
+# Your own agent reads the code (nothing leaves the machine):
+ce discover --explorer task --no-sentry
+#   give ce-work/discovery-task.md to your coding agent; it writes ce-work/discovery.json
+ce discover --explorer ingest --discovery ce-work/discovery.json --no-sentry
+
+# Or, with a proxy token from your SE:
+export CE_PROXY_URL=https://ce-proxy.sentry.dev CE_PROXY_TOKEN=cep_...
+ce discover --no-sentry
 ```
 
-This writes `ce-work/` (gitignored). If the tree has no JS/TS or Python, it
-exits and tells you to `ce init` instead of proposing junk.
+This writes `ce-work/` (gitignored). Read `ce-work/discovery-report.md` first: it says
+which journeys were kept, which were dropped and why. Plain `ce discover` prints which
+method it picked: the proxy when a token is set, otherwise name-based rules for JS/TS and
+Python, otherwise task mode.
 
-On a TTY it asks whether to fetch **live** telemetry from Sentry:
+Without `--no-sentry`, on a TTY it asks whether to fetch **live** telemetry from Sentry:
 
 - **Token present** (`SENTRY_AUTH_TOKEN`) plus `--org`: documented attributes
   API, plus span names from `--from-mcp` if you saved MCP JSON.
@@ -53,8 +71,7 @@ On a TTY it asks whether to fetch **live** telemetry from Sentry:
 ce snapshot --org YOUR_ORG --from-mcp ce-work/mcp-spans.json --out ce-work/observed.json
 ```
 
-Skip with `--no-sentry` (CI / scripts). Never uses undocumented span query
-endpoints.
+Never uses undocumented span query endpoints.
 
 ## 2. Review journeys
 
@@ -93,6 +110,10 @@ Writes working files under `ce-work/` (gap, profile, `*-SPEC.md`, `*-WHY.md`,
 - `.cursor/rules/sentry-journeys.mdc`
 - `.agents/skills/sentry-critical-experience/` (Warden skill)
 - `warden.toml` with `failOn = "off"` (comments on the PR, does not block merge)
+
+If a kept journey has no instrumentation at all yet, `ce report` skips it by default (those
+start with a conversation, not a gap list). To write its spec from scratch anyway:
+`ce report --include-absent`.
 
 Do not implement from `*-WHY.md`. Do not commit `ce-work/`.
 
