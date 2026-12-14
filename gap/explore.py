@@ -32,7 +32,8 @@ Usage:
     #   ...their agent writes ce-work/discovery.json, then:
     ce explore --repo . --ingest ce-work/discovery.json --out ce-work
 
-    # run the exploration here via OpenRouter (key from OPENROUTER_API_KEY)
+    # run the exploration here via the ce proxy (CE_PROXY_URL + CE_PROXY_TOKEN) or
+    # OpenRouter directly (OPENROUTER_API_KEY)
     ce explore --repo . --mode openrouter --out ce-work
 """
 
@@ -648,13 +649,42 @@ TOOL_DEFS = [
 ]
 
 
-def _http_error_hint(code: int, body: str) -> str:
+def resolve_endpoint(env=None) -> tuple:
+    """-> (url, credential, via). The packaged CLI must not carry an OpenRouter key, so a
+    hosted proxy (proxy/, deployed on Vercel) holds it and hands out revocable per-person
+    tokens. CE_PROXY_URL + CE_PROXY_TOKEN select it; otherwise OPENROUTER_API_KEY goes
+    straight to OpenRouter as before. credential is None when the chosen route lacks one."""
+    env = os.environ if env is None else env
+    base = (env.get("CE_PROXY_URL") or "").strip()
+    if base:
+        base = base.rstrip("/")
+        url = base if base.endswith("/chat/completions") else base + "/api/v1/chat/completions"
+        return url, env.get("CE_PROXY_TOKEN") or None, "proxy"
+    return OPENROUTER_URL, env.get("OPENROUTER_API_KEY") or None, "openrouter"
+
+
+def _http_error_hint(code: int, body: str, via: str = "openrouter") -> str:
+    if via == "proxy":
+        if code == 401:
+            return "The ce proxy rejected the token. Check CE_PROXY_TOKEN, or ask for a new one."
+        if code == 402:
+            return f"ce proxy: {_err_message(body)}"
+        if code == 400 and "not allowed" in body:
+            return (f"ce proxy: {_err_message(body)} Use the proxy's model (unset CE_EXPLORER_MODEL / "
+                    "--model) or ask the proxy owner to allow it.")
     if code in (400, 404) and "model" in body.lower():
         return (f"OpenRouter rejected the model id ({code}). Pick a tool-calling model from "
                 f"https://openrouter.ai/models and pass --model or set CE_EXPLORER_MODEL. {body[:200]}")
     if code in (401, 403):
         return "OpenRouter rejected the key. Check OPENROUTER_API_KEY."
-    return f"OpenRouter error {code}: {body[:300]}"
+    return f"{'ce proxy' if via == 'proxy' else 'OpenRouter'} error {code}: {body[:300]}"
+
+
+def _err_message(body: str) -> str:
+    try:
+        return str(json.loads(body)["error"]["message"])
+    except (ValueError, KeyError, TypeError):
+        return body[:300]
 
 
 def prepare_messages(messages: list, model: str) -> list:
@@ -671,11 +701,12 @@ def prepare_messages(messages: list, model: str) -> list:
     return out
 
 
-def chat_openrouter(messages: list, model: str, key: str, tools: list) -> dict:
+def chat_openrouter(messages: list, model: str, key: str, tools: list,
+                    url: str = OPENROUTER_URL, via: str = "openrouter") -> dict:
     payload = json.dumps({"model": model, "messages": prepare_messages(messages, model), "tools": tools,
                           "temperature": 0.2}).encode()
     req = urllib.request.Request(
-        OPENROUTER_URL, data=payload, method="POST",
+        url, data=payload, method="POST",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
                  "X-Title": "ce explore"})
     last = None
@@ -689,12 +720,13 @@ def chat_openrouter(messages: list, model: str, key: str, tools: list) -> dict:
                 time.sleep(2 ** attempt * 2)
                 last = e
                 continue
-            raise RuntimeError(_http_error_hint(e.code, body))
+            raise RuntimeError(_http_error_hint(e.code, body, via))
         except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError) as e:
             # Live run 5: ConnectionResetError mid-response killed a $4.87 run unretried.
             last = e
             time.sleep(2 ** attempt * 2)
-    raise RuntimeError(f"could not reach OpenRouter after 3 attempts: {last}")
+    raise RuntimeError(f"could not reach {'the ce proxy' if via == 'proxy' else 'OpenRouter'} "
+                       f"after 3 attempts: {last}")
 
 
 MAX_GATE_ROUNDS = 2
@@ -752,13 +784,15 @@ def elide_old_results(messages: list, labels: dict) -> int:
 
 def run_agent(root: Path, brief: str, model: str, key: str | None, max_journeys: int,
               chat=None, turns: int = MAX_TURNS, log=print, signals: dict | None = None,
-              max_input_tokens: int = MAX_INPUT_TOKENS, checkpoint: Path | None = None) -> dict:
+              max_input_tokens: int = MAX_INPUT_TOKENS, checkpoint: Path | None = None,
+              endpoint: tuple | None = None) -> dict:
     """Tool loop. `chat` is injectable so the loop is testable offline.
 
     A submission is accepted only when every E2E seed in the brief is accounted for
     (mapped to a journey it submitted, or rejected with a reason). That check is mechanical;
     the model gets at most MAX_GATE_ROUNDS bounces, then whatever it has is taken as is."""
-    raw_chat = chat or (lambda msgs: chat_openrouter(msgs, model, key, TOOL_DEFS))
+    url, via = (endpoint or (OPENROUTER_URL, "openrouter"))[:2]
+    raw_chat = chat or (lambda msgs: chat_openrouter(msgs, model, key, TOOL_DEFS, url=url, via=via))
     usage = {"prompt_tokens": 0, "completion_tokens": 0, "requests": 0}
 
     def chat(msgs):
@@ -987,17 +1021,20 @@ def main(argv=None) -> int:
               f"  ce explore --repo {args.repo} --ingest {out / 'discovery.json'} --out {out}")
         return 0
 
-    key = os.environ.get("OPENROUTER_API_KEY")
+    url, key, via = resolve_endpoint()
     if not key:
-        print("error: set OPENROUTER_API_KEY, or use --mode task to hand the task to your own agent.",
+        need = "CE_PROXY_TOKEN (CE_PROXY_URL is set)" if via == "proxy" else \
+            "CE_PROXY_URL + CE_PROXY_TOKEN, or OPENROUTER_API_KEY"
+        print(f"error: set {need}, or use --mode task to hand the task to your own agent.",
               file=sys.stderr)
         return 2
     args.turns = args.turns or auto_turns(signals)
-    print(f"exploring {root.name} with {args.model}, {args.turns} turns …")
+    print(f"exploring {root.name} with {args.model}, {args.turns} turns"
+          + (" via the ce proxy" if via == "proxy" else "") + " …")
     try:
         doc = run_agent(root, brief, args.model, key, args.max_journeys, turns=args.turns,
                         signals=signals, max_input_tokens=args.max_input_tokens,
-                        checkpoint=out / "discovery.partial.json")
+                        checkpoint=out / "discovery.partial.json", endpoint=(url, via))
     except RuntimeError as e:
         print(f"error: {e}", file=sys.stderr)
         part = out / "discovery.partial.json"

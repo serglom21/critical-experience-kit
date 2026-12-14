@@ -1,0 +1,11 @@
+{
+  "name": "ce-explorer-proxy",
+  "private": true,
+  "type": "module",
+  "description": "Holds the OpenRouter key for `ce explore` so the packaged CLI never ships it.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "mint": "node scripts/mint-token.mjs"
+  }
+}
