@@ -1,0 +1,13 @@
+{
+  "name": "ce-docs",
+  "private": true,
+  "type": "module",
+  "description": "Docs site for the Critical Experience kit (ce). Static; built to dist/.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "dev": "node build.mjs && npx --yes serve dist"
+  },
+  "dependencies": { "marked": "18.4.1" }
+}

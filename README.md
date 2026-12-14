@@ -47,6 +47,8 @@ critical-experience-kit/
 │       ├── test_collector.py          24 tests, passing
 │       └── tasks/checkout-js/         real @sentry/node app, 3 variants
 ├── bench/                             ← discovery benchmark: ground truth + scorer + results
+├── proxy/                             ← Vercel function that holds the OpenRouter key (Node, separate)
+├── docs-site/                         ← docs website + llms.txt for agents (Vercel, static, separate)
 ├── test_pipeline.py                   ← seam tests across all layers (15)
 ├── registry/                          ← generated exemplar (checkout)
 │   ├── manifest.yaml
