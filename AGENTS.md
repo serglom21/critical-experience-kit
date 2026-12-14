@@ -62,7 +62,7 @@ OTel semconv output. Customer wrappers: `discover` (explore or propose, picked b
 12. **Measure discovery changes.** Run `bench/score.py` against `bench/ground_truth/` before
     and after touching `signals.py`, `explore.py` or `propose.py`.
 13. **The packaged CLI never carries the OpenRouter key.** `proxy/` (Vercel) holds it and
-    issues revocable per-person tokens. With `CE_PROXY_URL` set, `explore.py` must not send
+    issues revocable per-person tokens. With `CE_PROXY_TOKEN` or `CE_PROXY_URL` set, `explore.py` must not send
     `OPENROUTER_API_KEY` anywhere. `proxy/` is a separate Node project: not in the Python
     package, not imported by `ce`.
 

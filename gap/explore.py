@@ -59,6 +59,8 @@ sys.path.insert(0, str(HERE))
 import signals as sig  # noqa: E402
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+# The hosted proxy. Not a secret: access needs a per-person CE_PROXY_TOKEN.
+DEFAULT_PROXY_URL = "https://ce-proxy.sentry.dev"
 # Mid-tier, tool-calling, long-context: exploration is many cheap reads, so cost per
 # customer matters more than peak reasoning. Override with --model or CE_EXPLORER_MODEL.
 # NOTE: confirm this id against https://openrouter.ai/models before shipping; a wrong
@@ -653,10 +655,13 @@ TOOL_DEFS = [
 def resolve_endpoint(env=None) -> tuple:
     """-> (url, credential, via). The packaged CLI must not carry an OpenRouter key, so a
     hosted proxy (proxy/, deployed on Vercel) holds it and hands out revocable per-person
-    tokens. CE_PROXY_URL + CE_PROXY_TOKEN select it; otherwise OPENROUTER_API_KEY goes
-    straight to OpenRouter as before. credential is None when the chosen route lacks one."""
+    tokens. CE_PROXY_TOKEN alone selects it at DEFAULT_PROXY_URL; CE_PROXY_URL overrides the
+    address. Otherwise OPENROUTER_API_KEY goes straight to OpenRouter. A proxy route never
+    carries the OpenRouter key. credential is None when the chosen route lacks one."""
     env = os.environ if env is None else env
     base = (env.get("CE_PROXY_URL") or "").strip()
+    if not base and env.get("CE_PROXY_TOKEN"):
+        base = DEFAULT_PROXY_URL
     if base:
         base = base.rstrip("/")
         url = base if base.endswith("/chat/completions") else base + "/api/v1/chat/completions"
@@ -673,7 +678,7 @@ def choose_explorer(env=None, has_supported_source: bool = True) -> tuple:
     the task for the customer's own agent, which works in any language and sends nothing."""
     _, cred, via = resolve_endpoint(env)
     if cred:
-        return "openrouter", ("using the ce proxy (CE_PROXY_URL + CE_PROXY_TOKEN)" if via == "proxy"
+        return "openrouter", ("using the ce proxy (CE_PROXY_TOKEN)" if via == "proxy"
                               else "using OPENROUTER_API_KEY")
     missing = ("CE_PROXY_URL is set but CE_PROXY_TOKEN is not" if via == "proxy"
                else "no CE_PROXY_TOKEN or OPENROUTER_API_KEY")
@@ -1045,7 +1050,7 @@ def main(argv=None) -> int:
     url, key, via = resolve_endpoint()
     if not key:
         need = "CE_PROXY_TOKEN (CE_PROXY_URL is set)" if via == "proxy" else \
-            "CE_PROXY_URL + CE_PROXY_TOKEN, or OPENROUTER_API_KEY"
+            "CE_PROXY_TOKEN or OPENROUTER_API_KEY"
         print(f"error: set {need}, or use --mode task to hand the task to your own agent.",
               file=sys.stderr)
         return 2

@@ -7,7 +7,7 @@ Whether an LLM reads your code depends on how you run discovery, and you choose:
 
 - **Task mode** (`ce discover --explorer task`): your own coding agent, with the model
   your company already approved, reads the code. `ce` sends nothing anywhere.
-- **Hosted proxy** (`CE_PROXY_URL` + `CE_PROXY_TOKEN`): an LLM reads the code. The
+- **Hosted proxy** (`CE_PROXY_TOKEN`): an LLM reads the code. The
   excerpts it chooses to read (usually tens of files) go through Sentry's proxy to
   OpenRouter and the model provider. The proxy does not store or log them.
 - **Name-based** (`--explorer heuristic`): no model at all. JS/TS and Python only, and
@@ -50,7 +50,7 @@ ce discover --explorer task --no-sentry
 ce discover --explorer ingest --discovery ce-work/discovery.json --no-sentry
 
 # Or, with a proxy token from your SE:
-export CE_PROXY_URL=https://ce-proxy.sentry.dev CE_PROXY_TOKEN=cep_...
+export CE_PROXY_TOKEN=cep_...
 ce discover --no-sentry
 ```
 

@@ -595,6 +595,23 @@ class TestProxyEndpoint(unittest.TestCase):
         """Never fall back to sending the OpenRouter key to a proxy URL."""
         self.assertEqual(ex.resolve_endpoint({"CE_PROXY_URL": "https://p", "OPENROUTER_API_KEY": "sk"})[1], None)
 
+    def test_token_alone_uses_the_built_in_proxy(self):
+        """Users had to export CE_PROXY_URL too; without it the token was ignored and
+        discovery fell back to the name-based heuristic."""
+        url, cred, via = ex.resolve_endpoint({"CE_PROXY_TOKEN": "cep_x"})
+        self.assertEqual((url, cred, via),
+                         (ex.DEFAULT_PROXY_URL + "/api/v1/chat/completions", "cep_x", "proxy"))
+        self.assertEqual(ex.choose_explorer({"CE_PROXY_TOKEN": "cep_x"})[0], "openrouter")
+
+    def test_token_with_a_direct_key_still_goes_to_the_proxy(self):
+        """The OpenRouter key must never ride along on a proxy route."""
+        self.assertEqual(ex.resolve_endpoint({"CE_PROXY_TOKEN": "cep_x", "OPENROUTER_API_KEY": "sk"})[1:],
+                         ("cep_x", "proxy"))
+
+    def test_proxy_url_overrides_the_default(self):
+        self.assertEqual(ex.resolve_endpoint({"CE_PROXY_URL": "https://mine.example", "CE_PROXY_TOKEN": "t"})[0],
+                         "https://mine.example/api/v1/chat/completions")
+
     def test_full_path_is_kept(self):
         self.assertEqual(ex.resolve_endpoint({"CE_PROXY_URL": "https://p/api/v1/chat/completions",
                                               "CE_PROXY_TOKEN": "t"})[0], "https://p/api/v1/chat/completions")

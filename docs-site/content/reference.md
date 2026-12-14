@@ -43,9 +43,9 @@ Run `ce <command> --help` for every flag. Commands write to `ce-work/` in the cu
 
 | Variable | Meaning |
 |---|---|
-| `CE_PROXY_URL` | Hosted proxy address. When set, discovery uses it and never sends `OPENROUTER_API_KEY`. |
-| `CE_PROXY_TOKEN` | Your personal proxy token |
-| `OPENROUTER_API_KEY` | Direct OpenRouter access, used only when no proxy is set |
+| `CE_PROXY_TOKEN` | Your personal proxy token. When set, discovery uses the hosted proxy and never sends `OPENROUTER_API_KEY`. |
+| `CE_PROXY_URL` | Proxy address. Default `{{PROXY_URL}}`. |
+| `OPENROUTER_API_KEY` | Direct OpenRouter access, used only when no proxy token or URL is set |
 | `CE_EXPLORER_MODEL` | Model for discovery. Default `anthropic/claude-sonnet-5.5`. |
 | `SENTRY_AUTH_TOKEN` | Read live telemetry. Never written to disk. |
 
