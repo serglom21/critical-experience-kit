@@ -203,11 +203,30 @@ def _rows_to_span_ops(rows: list[dict]) -> list[dict]:
 
 
 def from_mcp_search_events(path: Path) -> tuple[list[dict], list[dict]]:
-    """Convert Sentry MCP `search_traces` results into (span_names, span_ops).
+    """(span_names, span_ops) from a saved MCP file. See `from_mcp`."""
+    names, ops, _ = from_mcp(path)
+    return names, ops
+
+
+def _mcp_attribute(a: dict) -> dict | None:
+    """One `search_attributes` entry → the API's attribute shape. `source` is the
+    same sentry/user discriminator as the API's attributeSource.source_type."""
+    key = a.get("key")
+    if not key:
+        return None
+    return {"key": key, "name": a.get("name") or key,
+            "attributeType": a.get("type") or a.get("attributeType"),
+            "attributeSource": {"source_type": a.get("source")
+                                or (a.get("attributeSource") or {}).get("source_type")}}
+
+
+def from_mcp(path: Path) -> tuple[list[dict], list[dict], list[dict]]:
+    """Convert saved Sentry MCP results into (span_names, span_ops, attributes).
 
     Accepts a bare array of rows, one tool result ({"results": [...]}, or `data`),
-    or a JSON array of several tool results. Run both queries and save them as
-    `[<names result>, <ops result>]`:
+    or a JSON array of several tool results, in any order. `search_attributes`
+    results ({"attributes": [...]}) give attributes, deduplicated by key, so the
+    API token is optional. The task file asks for:
 
         # names — what the journey steps are matched against
         search_traces(organizationSlug='acme', fields=['span.description','count()'],
@@ -216,11 +235,23 @@ def from_mcp_search_events(path: Path) -> tuple[list[dict], list[dict]]:
         # ops — what the automatic-vs-custom classification is built on
         search_traces(organizationSlug='acme', fields=['span.op','count()'],
                       sort='-count()', period='30d', limit=50)
+
+        # attributes — one listing (capped at 100), plus a search per journey term
+        search_attributes(organizationSlug='acme', dataset='spans', period='30d', limit=100)
+        search_attributes(organizationSlug='acme', dataset='spans', query='checkout')
     """
     doc = json.loads(path.read_text())
     rows: list[dict] = []
+    attrs: dict[str, dict] = {}
     for part in (doc if isinstance(doc, list) else [doc]):
         if not isinstance(part, dict):
+            continue
+        if isinstance(part.get("attributes"), list) or isinstance(part.get("best"), dict):
+            for a in list(part.get("attributes") or []) + (
+                    [part["best"]] if isinstance(part.get("best"), dict) else []):
+                conv = _mcp_attribute(a) if isinstance(a, dict) else None
+                if conv:
+                    attrs.setdefault(conv["key"], conv)
             continue
         if "data" in part or "results" in part or any(
                 k in part for k in ("span_names", "span_ops", "names", "ops")):
@@ -233,10 +264,11 @@ def from_mcp_search_events(path: Path) -> tuple[list[dict], list[dict]]:
         else:
             rows.append(part)              # a bare row
     names, ops = _rows_to_span_names(rows), _rows_to_span_ops(rows)
-    if not names and not ops:
-        sys.exit(f"error: nothing parsed from {path}. Expected rows with "
-                 "'span.description' and/or 'span.op', plus 'count()'.")
-    return names, ops
+    if not names and not ops and not attrs:
+        sys.exit(f"error: nothing parsed from {path}. Expected search_traces rows with "
+                 "'span.description' or 'span.op' plus 'count()', or search_attributes "
+                 "results.")
+    return names, ops, list(attrs.values())
 
 
 def build(
@@ -311,7 +343,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="Record it. Below 5%% every finding degrades to low confidence.")
     p.add_argument("--substring", help="Narrow attributes to keys containing this substring.")
     p.add_argument("--from-mcp", type=Path,
-                   help="JSON from the Sentry MCP search_events tool (preferred).")
+                   help="Saved Sentry MCP results (search_traces, search_attributes). "
+                        "With these, the token is optional.")
     p.add_argument("--unsafe-span-query", action="store_true",
                    help="Query the undocumented span endpoint directly.")
     p.add_argument("--project", action="append", default=[], metavar="ID_OR_SLUG",
@@ -355,17 +388,10 @@ def main(argv: list[str] | None = None) -> int:
                       f"Known: {', '.join(sorted(known))}", file=sys.stderr)
                 return 1
 
-    attributes = fetch_attributes(
-        args.org, token, host=args.host, stats_period=args.stats_period,
-        substring=args.substring, project_ids=project_ids,
-    ) if token else []
-    if not token:
-        print("note: no token, so attributes come from the source scan; span names from MCP.",
-              file=sys.stderr)
-
     span_ops: list[dict] = []
+    mcp_attrs: list[dict] = []
     if args.from_mcp:
-        span_names, span_ops = from_mcp_search_events(args.from_mcp)
+        span_names, span_ops, mcp_attrs = from_mcp(args.from_mcp)
     elif args.unsafe_span_query and token:
         span_names = fetch_span_names(
             args.org, token, host=args.host, stats_period=args.stats_period)
@@ -379,14 +405,30 @@ def main(argv: list[str] | None = None) -> int:
               "fields=['span.op','count()'] query in --from-mcp for the stronger signal.",
               file=sys.stderr)
 
+    # The API listing is the fuller source when there is a token; otherwise the MCP's
+    # search_attributes results carry the same sentry/user source.
+    attr_source = "api"
+    if token:
+        attributes = fetch_attributes(
+            args.org, token, host=args.host, stats_period=args.stats_period,
+            substring=args.substring, project_ids=project_ids)
+    elif mcp_attrs:
+        attributes, attr_source = mcp_attrs, "mcp"
+    else:
+        attributes, attr_source = [], "none"
+        print("note: no token and no search_attributes results, so attributes come from "
+              "the source scan.", file=sys.stderr)
+
     doc = build(
         args.org, attributes, span_names,
         span_ops=span_ops, projects=args.project,
         stats_period=args.stats_period,
         traces_sample_rate=args.traces_sample_rate,
     )
-    if not token:
-        doc["_provenance"]["attributes"] = "none (no token)"
+    if attr_source == "mcp":
+        doc["_provenance"]["attributes"] = "Sentry MCP search_attributes (source: sentry vs user)"
+    elif attr_source == "none":
+        doc["_provenance"]["attributes"] = "none (no token, no MCP attributes)"
     user = sum(1 for a in attributes
                if (a.get("attributeSource") or {}).get("source_type") == "user")
     summary = (f"{len(attributes)} attributes ({user} customer-defined), "

@@ -33,8 +33,8 @@ ce report
 - If the user has no proxy token or model key, run `ce discover --explorer task` and act as the explorer (role 2): you read the code yourself. Then run `ce discover --explorer ingest --discovery ce-work/discovery.json`.
 - Install with `pip install git+https://github.com/serglom21/critical-experience-kit`, in a virtual environment.
 - Report `ce-work/discovery-report.md` to the user, including any test names left unaccounted for.
-- Sentry data is read when the user has set `SENTRY_AUTH_TOKEN` and `SENTRY_ORG`. Without them, a non-interactive run skips it. Do not ask the user for a token in chat.
-- If you have the Sentry MCP and `ce-work/SENTRY-MCP.md` exists, follow it: run the two `search_traces` queries, write `ce-work/mcp-spans.json`, then run the `ce snapshot … --merge-into ce-work/observed.json` command it gives. Do this before `ce review`.
+- Sentry is used when `SENTRY_ORG` is set. If you have the Sentry MCP, ask the user for the org slug if it is not set, and run `ce discover` with `SENTRY_ORG`. Do not ask for an auth token in chat.
+- If `ce-work/SENTRY-MCP.md` exists and you have the Sentry MCP, follow it before `ce review`: run the `search_traces` and `search_attributes` calls it lists, write the results unchanged to `ce-work/mcp-spans.json`, and run the `ce snapshot … --merge-into ce-work/observed.json` command it gives. If you do not have the Sentry MCP, tell the user how to connect it (the file says how).
 
 ### 2. Task-mode discovery: you are the explorer
 

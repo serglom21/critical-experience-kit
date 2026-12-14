@@ -461,12 +461,29 @@ class TestDiscover(unittest.TestCase):
             self._checkout_service(service)
             (service / "ce-work").mkdir()
             (service / "ce-work" / "mcp-spans.json").write_text(json.dumps(
-                [{"results": [{"values": {"span.description": "POST /api/checkout", "count()": 7}}]}]))
-            r = ce("discover", "--sentry", cwd=service, env={"SENTRY_ORG": "acme"})
+                [{"results": [{"values": {"span.description": "POST /api/checkout", "count()": 7}}]},
+                 {"resultType": "matches", "attributes": [
+                     {"key": "checkout.id", "type": "string", "source": "user"}]}]))
+            r = ce("discover", cwd=service, env={"SENTRY_ORG": "acme"})   # SENTRY_ORG alone turns it on
             self.assertEqual(r.returncode, 0, r.stderr[-1500:])
             obs = json.loads((service / "ce-work" / "observed.json").read_text())
             self.assertIn("POST /api/checkout", [s["name"] for s in obs["span_names"]])
             self.assertIn("merged", obs["_provenance"])
+            self.assertEqual([a["key"] for a in obs["attributes"]], ["checkout.id"])
+
+    def test_sentry_org_without_token_or_mcp_writes_the_agent_task(self):
+        """The MCP path needs no token: discover writes the agent's task with the org
+        filled in, and says what to do, instead of only "No SENTRY_AUTH_TOKEN"."""
+        with tempfile.TemporaryDirectory() as d:
+            service = Path(d)
+            self._checkout_service(service)
+            r = ce("discover", cwd=service, env={"SENTRY_ORG": "acme", "SENTRY_PROJECT": "web"})
+            self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+            task = (service / "ce-work" / "SENTRY-MCP.md").read_text()
+            self.assertIn("Organization: `acme`", task)
+            self.assertIn("--org acme --project web --from-mcp ce-work/mcp-spans.json", task)
+            self.assertIn("search_attributes", task)
+            self.assertIn("sentry: give ce-work/SENTRY-MCP.md to your coding agent", r.stderr)
 
 
 class TestLocalWorkdir(unittest.TestCase):

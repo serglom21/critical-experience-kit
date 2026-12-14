@@ -62,28 +62,28 @@ Python, otherwise task mode.
 ### Connect Sentry (optional)
 
 If the service already sends data to Sentry, connect it so `ce` compares the journeys
-with what Sentry received in the last 30 days, not only with the code:
+with what Sentry received in the last 30 days, not only with the code.
+
+With the Sentry MCP in your coding agent (no token needed). Connect it first:
+Cursor > Settings > MCP, or `claude mcp add --transport http sentry https://mcp.sentry.dev/mcp`.
 
 ```bash
-export SENTRY_AUTH_TOKEN=sntryu_...   # User Settings > Personal Tokens, scope org:read
 export SENTRY_ORG=your-org
 export SENTRY_PROJECT=backend         # optional
-ce discover
+ce discover                           # writes ce-work/SENTRY-MCP.md
 ```
 
-With both variables set, `ce discover` reads Sentry without asking (`--no-sentry` skips it).
-Organization tokens (`sntrys_...`) only have `org:ci` and do not work. The region is found
-automatically; set `SENTRY_URL` for self-hosted Sentry.
+Give `ce-work/SENTRY-MCP.md` to your agent. It reads span names and attributes through
+the MCP, saves them to `ce-work/mcp-spans.json`, and runs the `ce snapshot … --merge-into`
+command that adds them to `ce-work/`.
 
-Span names come from the Sentry MCP in your coding agent (`https://mcp.sentry.dev/mcp`).
-Give the agent `ce-work/SENTRY-MCP.md`; it saves `ce-work/mcp-spans.json`. Then:
+Or with an auth token, which needs no agent step but reads attributes only:
+`export SENTRY_AUTH_TOKEN=sntryu_...` (User Settings > Personal Tokens, scope `org:read`)
+before `ce discover`. Organization tokens (`sntrys_...`) only have `org:ci` and do not work.
 
-```bash
-ce snapshot --org your-org --from-mcp ce-work/mcp-spans.json --merge-into ce-work/observed.json
-```
-
-Requests to Sentry are read-only, the token is never written to disk, and Sentry data is not
-sent to the model. Full steps: https://ce-docs.sentry.dev/discovery#connect-sentry
+With `SENTRY_ORG` set, `ce discover` uses Sentry without asking (`--no-sentry` skips it).
+Requests to Sentry are read-only and the token is never written to disk. Full steps:
+https://ce-docs.sentry.dev/discovery#connect-sentry
 
 ## 2. Review journeys
 

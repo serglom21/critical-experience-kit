@@ -30,6 +30,16 @@ NAMES = {"resultType": "aggregates", "results": [
     {"values": {"span.description": "POST /api/checkout", "count()": 420}, "links": {"traceUrl": None}},
     {"values": {"span.description": None, "count()": 188947}, "links": {"traceUrl": None}},
     {"values": {"span.description": "checkout.submit", "count()": 400}, "links": {"traceUrl": None}}]}
+# search_attributes, also copied from a real call.
+ATTRS_LIST = {"dataset": "spans", "resultType": "list", "best": None, "attributes": [
+    {"key": "environment", "name": "environment", "type": "string", "source": "sentry"},
+    {"key": "db.system", "name": "db.system", "type": "string", "source": "user"}],
+    "totalAttributes": 613}
+ATTRS_QUERY = {"dataset": "spans", "query": "checkout", "resultType": "matches", "best": None,
+               "attributes": [
+    {"key": "tags[checkout_submit.order_total,number]", "name": "checkout_submit.order_total",
+     "type": "number", "source": "user"},
+    {"key": "environment", "name": "environment", "type": "string", "source": "sentry"}]}
 OPS = {"resultType": "aggregates", "results": [
     {"values": {"span.op": "http.server", "count()": 900}, "links": {"traceUrl": None}},
     {"values": {"span.op": "db", "count()": 300}, "links": {"traceUrl": None}}]}
@@ -75,6 +85,26 @@ class TestMcpParsing(unittest.TestCase):
         self.assertEqual(len(ss.from_mcp_search_events(self._write(bare))[0]), 2)
 
 
+class TestMcpAttributes(unittest.TestCase):
+    def test_search_attributes_results_become_api_shaped_attributes(self):
+        """Attributes needed an API token; the MCP returns the same sentry/user source."""
+        p = Path(tempfile.mkdtemp()) / "mcp.json"
+        p.write_text(json.dumps([NAMES, OPS, ATTRS_LIST, ATTRS_QUERY]))
+        names, ops, attrs = ss.from_mcp(p)
+        self.assertEqual(len(names), 2)
+        by_key = {a["key"]: a for a in attrs}
+        self.assertEqual(len(attrs), 3)                       # environment deduplicated
+        self.assertEqual(by_key["tags[checkout_submit.order_total,number]"],
+                         {"key": "tags[checkout_submit.order_total,number]",
+                          "name": "checkout_submit.order_total", "attributeType": "number",
+                          "attributeSource": {"source_type": "user"}})
+
+    def test_attributes_alone_are_enough(self):
+        p = Path(tempfile.mkdtemp()) / "mcp.json"
+        p.write_text(json.dumps([ATTRS_QUERY]))
+        self.assertEqual(len(ss.from_mcp(p)[2]), 2)
+
+
 class TestAuth(unittest.TestCase):
     def test_org_token_gets_a_specific_hint(self):
         """Organization tokens only carry org:ci; a bare 403 did not say so."""
@@ -110,7 +140,7 @@ class TestSnapshotWithoutToken(unittest.TestCase):
         """People with the Sentry MCP but no API token had no way to use it: snapshot
         refused to run without a token."""
         d = Path(tempfile.mkdtemp())
-        (d / "mcp.json").write_text(json.dumps([NAMES, OPS]))
+        (d / "mcp.json").write_text(json.dumps([NAMES, OPS, ATTRS_QUERY]))
         (d / "observed.json").write_text(json.dumps(SCAN))
         with mock.patch.dict(os.environ, {"SENTRY_AUTH_TOKEN": ""}):
             rc = ss.main(["--org", "acme", "--from-mcp", str(d / "mcp.json"),
@@ -118,7 +148,10 @@ class TestSnapshotWithoutToken(unittest.TestCase):
         self.assertEqual(rc, 0)
         out = json.loads((d / "observed.json").read_text())
         self.assertIn("POST /api/checkout", [s["name"] for s in out["span_names"]])
-        self.assertEqual(out["attributes"], SCAN["attributes"])
+        self.assertIn("tags[checkout_submit.order_total,number]",
+                      [a["key"] for a in out["attributes"]])
+        self.assertIn("search_attributes", out["_provenance"]["attributes"])
+        self.assertTrue(out["_provenance"]["merged"].endswith("live Sentry (span names, attributes)"))
         self.assertEqual(out["sdk"], SCAN["sdk"])
 
 

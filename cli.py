@@ -602,70 +602,57 @@ def cmd_local(argv: list[str]) -> int:
 def _maybe_live_sentry(args: argparse.Namespace, work: Path, observed: Path) -> int:
     """Optional overlay of live org data onto the scan's observed.json.
 
-    Span names: MCP `--from-mcp` only (undocumented /events query stays fenced).
-    Attributes: documented API, needs a token. No token → write the MCP prompt
-    and keep the scan. Never enables --unsafe-span-query.
+    Two sources, either enough: the Sentry MCP (span names, ops and attributes, saved
+    by the customer's agent from SENTRY-MCP.md) and the documented attributes API
+    (needs SENTRY_AUTH_TOKEN). Never enables --unsafe-span-query.
 
-    SENTRY_AUTH_TOKEN + SENTRY_ORG in the environment turn it on without a prompt:
-    people who connected Sentry used to be asked again, or skipped it in scripts.
+    SENTRY_ORG (or --org) turns it on without a prompt: people who connected Sentry
+    used to be asked again, or skipped it in scripts. With no token and no saved MCP
+    file, discover writes the agent's task and keeps the scan.
     """
-    env_token = os.environ.get("SENTRY_AUTH_TOKEN")
-    env_org = os.environ.get("SENTRY_ORG")
-    want = args.sentry
-    if args.no_sentry:
-        want = False
-    elif not args.sentry:
-        if (args.token or env_token) and (args.org or env_org):
-            print(f"sentry: reading live data from {args.org or env_org} "
-                  "(SENTRY_AUTH_TOKEN and SENTRY_ORG are set; --no-sentry skips)",
-                  file=sys.stderr)
-            want = True
-        else:
-            want = prompt_yes("Fetch live telemetry from Sentry?")
-    if not want:
-        return 0
-
-    sys.path.insert(0, str(KIT / "spec"))
-    from publish import write_mcp_prompt  # noqa: WPS433
-    write_mcp_prompt(work)
-
-    token = args.token or env_token
-    org = args.org or env_org
-    preset_org = bool(org)
+    token = args.token or os.environ.get("SENTRY_AUTH_TOKEN")
+    org = args.org or os.environ.get("SENTRY_ORG")
     project = getattr(args, "project", None) or os.environ.get("SENTRY_PROJECT") or None
+    if args.no_sentry:
+        return 0
+    if not args.sentry and not org and not prompt_yes("Use live data from Sentry?"):
+        return 0
+    if not org and sys.stdin.isatty():
+        try:
+            org = input("Sentry org slug: ").strip() or None
+            if org and not project:
+                project = input("Sentry project slug (Enter to skip): ").strip() or None
+        except EOFError:
+            pass
+
     mcp = args.from_mcp
     if mcp is None:
         candidate = work / "mcp-spans.json"
         mcp = candidate if candidate.is_file() else None
 
+    sys.path.insert(0, str(KIT / "spec"))
+    from publish import write_mcp_prompt, _shown  # noqa: WPS433
+    task = _shown(write_mcp_prompt(work, org, project))
+
+    if not org:
+        print(f"sentry: no org. Set SENTRY_ORG (or --org). Wrote {task} for later.",
+              file=sys.stderr)
+        return 0 if not token else 1
     if not token and not mcp:
-        print("No SENTRY_AUTH_TOKEN. Set one (org:read), or follow "
-              f"{work / 'SENTRY-MCP.md'} to use the Sentry MCP in your coding agent. "
+        print(f"sentry: give {task} to your coding agent with the Sentry MCP connected. "
+              "It saves Sentry data and runs the command that adds it here. "
+              "(Or set SENTRY_AUTH_TOKEN for attributes without the agent.) "
               "Continuing with the source scan.", file=sys.stderr)
         return 0
-    if not org:
-        if sys.stdin.isatty():
-            try:
-                org = input("Sentry org slug: ").strip()
-            except EOFError:
-                org = ""
-        if not org:
-            print("error: set SENTRY_ORG or pass --org to fetch live Sentry data "
-                  "(or skip with --no-sentry).", file=sys.stderr)
-            return 1
-    if not project and not preset_org and sys.stdin.isatty():
-        try:
-            project = input("Sentry project slug (Enter to skip): ").strip() or None
-        except EOFError:
-            project = None
+    used = " + ".join(x for x in ("Sentry MCP results" if mcp else "",
+                                  "SENTRY_AUTH_TOKEN" if token else "") if x)
+    print(f"sentry: reading {org}{'/' + project if project else ''} via {used} "
+          "(--no-sentry skips)", file=sys.stderr)
 
     # Token stays in the environment — never argv, never a file, never git.
     if args.token:
         os.environ["SENTRY_AUTH_TOKEN"] = args.token
-    snap_argv = [
-        "--org", org,
-        "--out", str(work / "observed-live.json"),
-    ]
+    snap_argv = ["--org", org, "--merge-into", str(observed)]
     if project:
         snap_argv += ["--project", project]
     if args.host:
@@ -673,26 +660,10 @@ def _maybe_live_sentry(args: argparse.Namespace, work: Path, observed: Path) -> 
     if mcp:
         snap_argv += ["--from-mcp", str(mcp)]
     else:
-        print("note: attributes come from Sentry; span names stay from the source scan. "
-              f"For span names seen in Sentry, follow {work / 'SENTRY-MCP.md'}.",
-              file=sys.stderr)
-    rc = delegate(STAGES["snapshot"], snap_argv)
-    if rc != 0:
-        print("warning: live snapshot failed; keeping the source scan.",
-              file=sys.stderr)
-        return 0
-
-    sys.path.insert(0, str(KIT / "gap"))
-    from sentry_source import merge_scan_into_live  # noqa: WPS433
-    try:
-        scan_doc = json.loads(observed.read_text())
-        live_doc = json.loads((work / "observed-live.json").read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"warning: could not merge live snapshot: {exc}", file=sys.stderr)
-        return 0
-    observed.write_text(json.dumps(merge_scan_into_live(scan_doc, live_doc),
-                                   indent=2) + "\n")
-    print(f"merged live Sentry data → {observed}", file=sys.stderr)
+        print(f"note: span names stay from the source scan. For span names seen in Sentry, "
+              f"follow {task}.", file=sys.stderr)
+    if delegate(STAGES["snapshot"], snap_argv) != 0:
+        print("warning: reading Sentry failed; keeping the source scan.", file=sys.stderr)
     return 0
 
 
@@ -719,8 +690,8 @@ def cmd_discover(argv: list[str]) -> int:
     ap.add_argument("--model", help="OpenRouter model id, with --explorer openrouter "
                                     "(or set CE_EXPLORER_MODEL).")
     ap.add_argument("--sentry", action="store_true",
-                    help="Read live Sentry data. On by default when SENTRY_AUTH_TOKEN and "
-                         "SENTRY_ORG are set; otherwise asked on a TTY.")
+                    help="Use live Sentry data. On by default when SENTRY_ORG is set; "
+                         "otherwise asked on a TTY.")
     ap.add_argument("--no-sentry", action="store_true",
                     help="Do not read live Sentry data.")
     ap.add_argument("--org", help="Sentry org slug. Or set SENTRY_ORG.")
@@ -729,7 +700,7 @@ def cmd_discover(argv: list[str]) -> int:
                                    "SENTRY_URL for self-hosted.")
     ap.add_argument("--token", help="Or set SENTRY_AUTH_TOKEN (org:read). Never written to disk.")
     ap.add_argument("--from-mcp", type=Path,
-                    help="JSON from Sentry MCP search_events (span names).")
+                    help="Saved Sentry MCP results (default: ce-work/mcp-spans.json if present).")
     args = ap.parse_args(argv)
 
     repo = resolve_path(args.repo)
