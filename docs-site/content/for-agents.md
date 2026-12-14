@@ -6,7 +6,7 @@ order: 4
 
 # For AI agents
 
-This page is written for AI coding agents. If you are a person, it also works as a precise summary.
+Instructions for AI coding agents working with `ce`.
 
 ## Reading these docs
 
@@ -14,21 +14,22 @@ This page is written for AI coding agents. If you are a person, it also works as
 - [`/llms-full.txt`](/llms-full.txt): every page in one plain-text file. Fetch this once instead of crawling.
 - Any page as Markdown: add `.md` to its path, for example [`/discovery.md`](/discovery.md).
 
-## Your role decides your rules
+## Roles
 
-Work out which of these three you are doing before acting.
+Identify which of these applies before acting.
 
 ### 1. Running ce for a user
 
 ```bash
 ce doctor
 ce discover --no-sentry      # picks the LLM if a proxy token or key is set; prints its choice
-ce review                                         # a HUMAN must do this step
+ce review                    # the user selects journeys
 ce report
 ```
 
-- **Never set `business_impact`**, and never run `ce review --stamp` on the user's behalf unless they tell you they reviewed the journeys. The impact rating is a business decision. `ce report` refuses to run without it by design.
-- **Never edit application source** while running `ce`. Its outputs are `ce-work/` (gitignored) and `.agents/journeys/` (committed).
+- Do not set `business_impact`, and do not run `ce review --stamp` unless the user says they reviewed the journeys. `ce report` requires the review.
+- To run the review in chat, use `ce review --agent` and follow `ce-work/REVIEW-TASK.md`: list the candidates, ask which to instrument and at what level, confirm the list, and save the user's answers with `ce review --apply`.
+- Do not edit application code while running `ce`. Outputs are `ce-work/` (not committed) and `.agents/journeys/` (committed).
 - If the user has no proxy token or model key, run `ce discover --explorer task` and act as the explorer (role 2): you read the code yourself. Then run `ce discover --explorer ingest --discovery ce-work/discovery.json`.
 - Install with `pip install git+https://github.com/serglom21/critical-experience-kit`, in a virtual environment.
 - Report `ce-work/discovery-report.md` to the user, including any test names left unaccounted for.
@@ -37,11 +38,11 @@ ce report
 
 The user ran `ce discover --explorer task` (or `ce explore --mode task`), or asks you to find the journeys.
 
-1. Read `ce-work/discovery-task.md`. **It is authoritative**: if anything below differs, follow that file. It ends with the evidence brief for this repo.
-2. Find the journeys by reading code. A journey is a goal completed across two or more steps or components, with a business consequence: money moves, identity is established or changed, a resource is provisioned or destroyed, data is created or lost, a message is delivered. Pages, components, utilities and settings toggles are not journeys.
-3. Start from the brief's e2e test names, analytics events and docs headings, then look for consequence-bearing flows without tests: billing, sign-in, invites, provisioning, deletion, payments.
-4. Trace each journey from entry point to effect. For **every step** cite a `file` that exists, a `line`, and a `symbol` that is in that file near that line. **Only cite what you read.** Every citation is checked; unverifiable steps are discarded, and journeys with fewer than two grounded steps are dropped.
-5. Account for **every e2e test name** (stem) listed in the brief's numbered seeds, in `seed_coverage`: either under the journey that covers it, or rejected with a category. "I did not trace it" is not a valid reason. A journey may cover at most 15 stems.
+1. Read `ce-work/discovery-task.md`. If it differs from this page, follow the file. It ends with the evidence brief for this repo.
+2. Find the journeys by reading code. A journey is a goal completed across two or more steps or components, with a business effect: payments, identity changes, provisioning or deletion, data changes, message delivery. Pages, components, utilities and settings toggles are not journeys.
+3. Start from the brief's e2e test names, analytics events and docs headings, then look for flows with a business effect that have no tests: billing, sign-in, invites, provisioning, deletion, payments.
+4. Trace each journey from entry point to effect. For each step, cite a `file` that exists, a `line`, and a `symbol` in that file near that line. Cite only what you read. Citations are checked; unverifiable steps are discarded, and journeys with fewer than two grounded steps are dropped.
+5. Account for each e2e test name (stem) listed in the brief's numbered seeds, in `seed_coverage`: either under the journey that covers it, or rejected with a category. "I did not trace it" is not a valid reason. A journey may cover at most 15 stems.
 6. Write the result to `ce-work/discovery.json`, then run:
 
 ```bash
@@ -90,29 +91,29 @@ ce discover --explorer ingest --discovery ce-work/discovery.json --no-sentry
 |---|---|
 | `id`, `name` | Name journeys the way the business would ("Checkout"), not by route or file |
 | `steps` | In execution order. At least two must have verifiable evidence. |
-| `correlation_key.attribute` | Identifies instances of **this** journey only (`checkout.id`), never a shared entity id (`organization.slug`). Omit it if none exists. |
-| `outcome.values` | A proposal a human confirms. Never booleans. |
+| `correlation_key.attribute` | Identifies instances of this journey only (`checkout.id`), not a shared entity id (`organization.slug`). Omit it if none exists. |
+| `outcome.values` | A proposal for the user to confirm. Strings, not booleans. |
 | Ordering | By consequence (money, identity, data loss), not by how often it runs |
-| `business_impact` | **Never set it.** |
+| `business_impact` | Leave unset. |
 | Rejection `category` | One of `tooling`, `test_helper`, `docs_site`, `marketing_site`, `example_app`, `telemetry`, `not_consequence_bearing`. The last needs an `evidence` citation related to each stem it rejects. |
 
 ### 3. Implementing a spec
 
 The user gives you `.agents/journeys/<id>-SPEC.md`.
 
-- Read the whole spec first. Implement **only** the numbered requirements in §4.
-- Use **exactly** the span names and attribute keys in the spec. A typo produces no error and no data.
-- Use only the Sentry APIs in §5. Never those in §6.
+- Read the whole spec first. Implement only the numbered requirements in §4.
+- Use the span names and attribute keys exactly as written. A typo produces no error and no data.
+- Use only the Sentry APIs in §5, not those in §6.
 - Do not change spans or attributes the spec marks as present.
 - Do not read or implement from `*-WHY.md` or anything in `ce-work/`.
-- If a required span has no clear location, **stop and ask**. Do not guess.
+- If a required span has no clear location, stop and ask.
 - One journey per session. When done, list each §4 requirement with the `file:line` that implements it.
-- If §5 has a *Setup* section, the SDK is not installed yet: do that first, exactly as written.
+- If §5 has a Setup section, the SDK is not installed: do that first, as written.
 - If the repo's language is not covered by §5 (it covers JS/TS, Python and Go), map the spec's spans and attributes to that language's Sentry SDK and say which calls you used.
 
-## Never
+## Do not
 
-- Write or change application code, except when implementing a spec (role 3).
+- Change application code, except when implementing a spec (role 3).
 - Set or guess `business_impact`, success values or traffic-based rankings.
 - Cite a file, line or symbol you did not read.
-- Send source code anywhere the user has not approved. In task mode, nothing leaves the machine through `ce`.
+- Send source code anywhere the user has not approved. In task mode, `ce` sends nothing.

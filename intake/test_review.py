@@ -23,7 +23,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from review import (  # noqa: E402
+    MAX_PICKS,
     _page,
+    main as review_main,
+    write_agent_task,
     apply_decisions,
     dump_journeys,
     expected_name,
@@ -68,14 +71,31 @@ class TestDefaultDrop(unittest.TestCase):
         self.assertTrue(suggest_drop({"id": "web", "name": "Web"}))
         self.assertFalse(suggest_drop({"id": "checkout", "name": "Checkout"}))
         html = _page(SAMPLE).decode()
-        self.assertIn('name="keep-web" value="drop" checked', html)
-        self.assertIn('name="keep-checkout" value="keep" checked', html)
+        # Nothing is pre-selected: every journey starts on Skip, including real ones.
+        self.assertIn('name="impact-web" value="" checked', html)
+        self.assertIn('name="impact-checkout" value="" checked', html)
+        self.assertNotIn('value="critical" checked', html)
         # success_values must never be pre-filled — that is inferring
         # which outcomes count as success.
         self.assertIn('name="success-checkout" value=""', html)
-        self.assertIn("Probably not journeys", html)
-        self.assertGreater(html.find('class="skips"'), html.find("keep-checkout"))
-        self.assertGreater(html.find("keep-web"), html.find('class="skips"'))
+        self.assertIn("Likely not journeys", html)
+        self.assertGreater(html.find('class="unlikely"'), html.find("impact-checkout"))
+        self.assertGreater(html.find("impact-web"), html.find('class="unlikely"'))
+
+    def test_open_questions_are_not_on_the_page(self):
+        doc = json.loads(json.dumps(SAMPLE))
+        doc["journeys"][0]["needs_clarification"] = ["Step order was proposed — confirm."]
+        self.assertNotIn("Step order was proposed", _page(doc).decode())
+
+    def test_review_is_pick_a_few_not_drop_the_rest(self):
+        """The old page kept all 14 Supabase candidates by default, so choosing 3 meant
+        clicking Drop on 11, plus a separate impact radio (starting at 'unset') per row."""
+        html = _page(SAMPLE).decode()
+        self.assertNotIn('value="keep"', html)
+        self.assertNotIn('value="drop"', html)
+        self.assertIn(f"const MAX_PICKS = {MAX_PICKS};", html)
+        for level in ("Skip", "Normal", "Important", "Critical"):
+            self.assertIn(f"<span>{level}</span>", html)
 
 
 class TestGuidedPage(unittest.TestCase):
@@ -83,19 +103,19 @@ class TestGuidedPage(unittest.TestCase):
         """The first review HTML dumped radios with no briefing, so engineers
         did not know why a journey was proposed or what keeping it meant."""
         html = _page(SAMPLE).decode()
-        self.assertIn("Which customer flows should Sentry treat as journeys?", html)
-        self.assertIn("Why we proposed this", html)
-        self.assertIn("From source", html)
+        self.assertIn("Choose journeys to instrument", html)
+        self.assertIn("<h4>Steps</h4>", html)
+        self.assertIn("Spec will require", html)
         self.assertIn("Now (current)", html)
         self.assertIn("If you keep this", html)
-        self.assertIn("does not change application code", html)
+        self.assertIn("does not modify code", html)
         self.assertIn("ce does not patch your app", html)
         self.assertIn("POST /api/checkout/session", html)
         self.assertIn("data-tab=\"now\"", html)
         self.assertIn("data-tab=\"after\"", html)
-        self.assertIn("we would page", html)
+        self.assertIn("immediate response", html)
         self.assertIn("Proposed from source", html)
-        self.assertIn("<summary>More</summary>", html)
+        self.assertIn("ce review --agent", html)
 
     def test_expected_span_names_follow_the_spec_convention(self):
         self.assertEqual(
@@ -167,7 +187,7 @@ class TestGuidedPage(unittest.TestCase):
             }],
         }
         html = _page(doc).decode()
-        self.assertIn("From Sentry", html)
+        self.assertIn("Seen in Sentry", html)
         self.assertIn("span: checkout.payment.authorize", html)
 
     def test_waterfall_sketches_separate_requests_not_latency(self):
@@ -183,7 +203,6 @@ class TestGuidedPage(unittest.TestCase):
         self.assertIn("checkout.confirm", body)
         self.assertIn('data-depth="1"', body)
         self.assertIn('class="wf-opname">function</span>', body)
-        self.assertIn('class="card proposed open"', html)
         self.assertIn("One root, one key", body)
         self.assertIn("illustrated", body.lower())
         self.assertIn("failure_reason", body)
@@ -296,3 +315,44 @@ class TestPostApply(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TestAgentReview(unittest.TestCase):
+    """`ce review --agent`: the same decision, asked in the person's coding-agent chat."""
+
+    def _work(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "journeys.yaml").write_text(dump_journeys(SAMPLE))
+        return d
+
+    def test_task_lists_candidates_and_forbids_choosing_impact(self):
+        d = self._work()
+        out = write_agent_task(d, json.loads(json.dumps(SAMPLE)))
+        text = out.read_text()
+        self.assertIn("`checkout`", text)
+        self.assertIn("POST /api/checkout/session", text)
+        self.assertIn("Do not choose, suggest\nor default a level", text)
+        self.assertIn("ce review --apply", text)
+        self.assertIn(f"up to {MAX_PICKS}", text.lower())
+        # folders stay out of the main list
+        self.assertIn("Likely not journeys: `web`", text)
+
+    def test_agent_flag_writes_the_task_and_nothing_else(self):
+        d = self._work()
+        before = (d / "journeys.yaml").read_text()
+        self.assertEqual(review_main(["--work", str(d), "--agent"]), 0)
+        self.assertTrue((d / "REVIEW-TASK.md").is_file())
+        self.assertEqual((d / "journeys.yaml").read_text(), before)
+        self.assertFalse((d / ".reviewed").exists())
+
+    def test_how_the_person_was_asked_is_recorded(self):
+        d = self._work()
+        payload = d / "decisions.json"
+        payload.write_text(json.dumps({"reviewed_via": "agent conversation", "journeys": [
+            {"id": "checkout", "keep": True, "business_impact": "critical"},
+            {"id": "web", "keep": False}]}))
+        self.assertEqual(review_main(["--work", str(d), "--apply", str(payload)]), 0)
+        stamp = json.loads((d / ".reviewed").read_text())
+        self.assertEqual(stamp["reviewed_via"], "agent conversation")
+        self.assertEqual(stamp["kept"], ["checkout"])
+

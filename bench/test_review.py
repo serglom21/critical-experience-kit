@@ -12,8 +12,12 @@ from pathlib import Path
 import yaml
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import review as rv  # noqa: E402
+# Loaded by path under its own name: intake/review.py is also a module called `review`,
+# and a combined pytest run used to hand this test the wrong one (4 failures on main).
+import importlib.util  # noqa: E402
+_spec = importlib.util.spec_from_file_location("bench_review", HERE / "review.py")
+rv = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(rv)
 
 VALIDATED = {"journeys": [
     {"id": "sign_up", "name": "Sign up", "why": "identity", "confidence": "high",

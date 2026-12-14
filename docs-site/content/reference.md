@@ -14,8 +14,8 @@ Run `ce <command> --help` for every flag. Commands write to `ce-work/` in the cu
 
 | Command | What it does | Main flags |
 |---|---|---|
-| `ce discover` | Finds journeys, reads existing instrumentation, prepares `ce-work/` | `--explorer auto\|openrouter\|task\|ingest\|heuristic` (default `auto`: see [Discovery](/discovery#pick-an-option)), `--discovery FILE`, `--no-sentry`, `--sentry --org ORG [--project P]`, `--model ID` |
-| `ce review` | Local page to keep journeys and rate their impact | `--stamp` (mark a hand-edited file as reviewed), `--no-browser`, `--port N` |
+| `ce discover` | Finds journeys, reads existing instrumentation, prepares `ce-work/` | `--explorer auto\|openrouter\|task\|ingest\|heuristic` (default `auto`: see [Discovery](/discovery#options)), `--discovery FILE`, `--no-sentry`, `--sentry --org ORG [--project P]`, `--model ID` |
+| `ce review` | Local page to pick up to 3 journeys and rate their impact | `--agent` (your coding agent asks you in chat instead), `--apply FILE` (save decisions from JSON), `--stamp` (mark a hand-edited file as reviewed), `--no-browser`, `--port N` |
 | `ce report` | Gap check, profile and specs. Copies specs to `.agents/journeys/` | `--include-absent` |
 
 ### Everything else
@@ -59,7 +59,7 @@ Run `ce <command> --help` for every flag. Commands write to `ce-work/` in the cu
 | §1 | Why this journey matters |
 | §2 | Span contract: what exists today and what to add |
 | §3 | Attribute contract: identity, value, outcome and failure reason, per span |
-| §4 | **Requirements**: numbered, one per failed check. The only thing to implement. |
+| §4 | Requirements: numbered, one per failed check; the part to implement |
 | §5 | Sentry SDK APIs to use (JavaScript/TypeScript, Python, Go), plus SDK setup when none is installed |
 | §6 | APIs not to use: removed or deprecated |
 | §7 | Acceptance criteria, with Trace Explorer queries to verify the result |
@@ -113,7 +113,7 @@ A spec only asks for checks that fail. Checks that already pass become guards th
 
 ## Running the proxy
 
-The proxy is the `proxy/` folder in the kit's repo: a Vercel project with no dependencies. It holds the OpenRouter key, so the CLI never has to.
+The proxy is the `proxy/` folder in the kit's repo: a Vercel project with no dependencies. It holds the OpenRouter key so the CLI doesn't need one.
 
 ### Deploy
 
@@ -138,6 +138,6 @@ This prints a token, which you send to that person privately; it's stored nowher
 - **Only the fields `ce` sends.** No streaming.
 - **Caps.** 32,000 output tokens per request and a 3.5 MB request body.
 - **Daily budget per token.** Optional, 20M tokens a day by default, when Upstash Redis is connected.
-- **Logging.** One line per request: who, which model, status, token counts, timing. Never prompts, responses, tokens or keys.
+- **Logging.** One line per request: who, which model, status, token counts, timing. No prompts, responses, tokens or keys.
 
 The daily budget counts tokens, not dollars, and in-flight requests can overshoot it slightly.
