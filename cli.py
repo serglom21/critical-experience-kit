@@ -695,7 +695,7 @@ def cmd_discover(argv: list[str]) -> int:
     ap.add_argument("--explorer", choices=["auto", "heuristic", "task", "openrouter", "ingest"],
                     default="auto",
                     help="How journeys are discovered. auto (default): openrouter when "
-                         "CE_PROXY_URL+CE_PROXY_TOKEN or OPENROUTER_API_KEY is set, else "
+                         "CE_PROXY_TOKEN or OPENROUTER_API_KEY is set, else "
                          "heuristic for JS/TS/Python, else task. openrouter: an LLM explores "
                          "(via the ce proxy or OpenRouter). task: write a task for YOUR "
                          "agent/model (no network). ingest: validate the discovery.json your "

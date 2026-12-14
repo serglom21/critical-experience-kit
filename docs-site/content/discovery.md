@@ -24,15 +24,14 @@ Without `--explorer`, `ce discover` chooses and prints its choice:
 
 ## Hosted proxy
 
-The proxy holds the model key; each person has their own token.
+The proxy holds the model key; each person has their own token. `ce` uses the proxy at {{PROXY_URL}} when a token is set.
 
 ```bash
-export CE_PROXY_URL={{PROXY_URL}}
 export CE_PROXY_TOKEN=cep_...
 ce discover --no-sentry
 ```
 
-The first line of output ends with `via the ce proxy`. With `CE_PROXY_URL` set, `OPENROUTER_API_KEY` is not sent.
+The first line of output ends with `via the ce proxy`. When a proxy token is set, `OPENROUTER_API_KEY` is not sent. To use a different proxy, set `CE_PROXY_URL`.
 
 | Error | Fix |
 |---|---|
@@ -40,7 +39,7 @@ The first line of output ends with `via the ce proxy`. With `CE_PROXY_URL` set, 
 | `model … is not allowed through this proxy` | Unset `CE_EXPLORER_MODEL` or `--model`. |
 | `daily token budget … is spent` | The budget resets at 00:00 UTC. |
 
-To use an OpenRouter key directly, set `OPENROUTER_API_KEY` and leave `CE_PROXY_URL` unset. To run the proxy, see [Reference](/reference#running-the-proxy).
+To use an OpenRouter key directly, set `OPENROUTER_API_KEY` and leave `CE_PROXY_TOKEN` and `CE_PROXY_URL` unset. To run the proxy, see [Reference](/reference#running-the-proxy).
 
 ## Task mode
 

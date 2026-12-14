@@ -37,7 +37,6 @@ To update, run the same `pip install` with `--upgrade`. If `ce` is not found, ac
 Run from the service root. Working files go to `ce-work/`; add it to `.gitignore`.
 
 ```bash
-export CE_PROXY_URL={{PROXY_URL}}
 export CE_PROXY_TOKEN=cep_...            # from your SE
 ce discover --no-sentry
 ```

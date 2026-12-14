@@ -154,8 +154,9 @@ ce explore --repo . --mode task --out ce-work           # writes ce-work/discove
 ce explore --repo . --ingest ce-work/discovery.json --out ce-work
 
 # B. an LLM explores here, through the hosted ce proxy (holds the OpenRouter key; see proxy/).
-#    Plain `ce discover` picks this automatically when the token is set.
-export CE_PROXY_URL=https://<project>.vercel.app CE_PROXY_TOKEN=cep_...
+#    Plain `ce discover` picks this automatically when the token is set. The proxy address
+#    defaults to https://ce-proxy.sentry.dev; CE_PROXY_URL overrides it.
+export CE_PROXY_TOKEN=cep_...
 ce explore --repo . --mode openrouter --out ce-work
 #    or straight to OpenRouter with your own key (development):
 #    export OPENROUTER_API_KEY=...                       # model: --model or CE_EXPLORER_MODEL

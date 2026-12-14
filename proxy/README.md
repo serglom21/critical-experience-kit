@@ -56,13 +56,15 @@ Env var changes take effect on the next deployment: redeploy after adding or rem
 ## Use it
 
 ```bash
-export CE_PROXY_URL=https://<your-project>.vercel.app
 export CE_PROXY_TOKEN=cep_…            # your personal token
 ce explore --repo . --mode openrouter --out ce-work
 ```
 
-`ce explore` prints `… via the ce proxy` when it is using it. With `CE_PROXY_URL` set, it never
-sends `OPENROUTER_API_KEY` anywhere, even if that is also set.
+`ce` uses `https://ce-proxy.sentry.dev` by default (`DEFAULT_PROXY_URL` in `gap/explore.py`).
+For another deployment, also set `CE_PROXY_URL=https://<your-project>.vercel.app`.
+
+`ce explore` prints `… via the ce proxy` when it is using it. With a proxy token or
+`CE_PROXY_URL` set, it never sends `OPENROUTER_API_KEY` anywhere, even if that is also set.
 
 ## Manage tokens
 
