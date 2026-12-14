@@ -76,22 +76,27 @@ Never uses undocumented span query endpoints.
 ## 2. Review journeys
 
 ```bash
-ce review            # a local page (127.0.0.1)
-ce review --agent    # or: your coding agent asks you in chat
+ce review            # local page (127.0.0.1)
+ce review --agent    # or: review in your coding agent
 ```
 
-The page lists every candidate, each starting on **Skip**. Rate up to 3:
-**critical** (we'd page someone), **important** (fix the same day) or **normal**
-(visible, not a page). Click a journey to see its steps and what the spec will ask for;
-untick a step to leave it out. The page does **not** change your app.
+The page lists the candidates. Set an impact level on up to 3; the rest are skipped:
 
-With `--agent`, `ce` writes `ce-work/REVIEW-TASK.md`. Give it to your coding agent
-(`@ce-work/REVIEW-TASK.md` in Cursor). It walks you through the candidates, asks which
-ones matter, reads your choices back, and saves only your answers.
+| Level | Meaning |
+| --- | --- |
+| critical | needs an immediate response |
+| important | fix within a day |
+| normal | fix in the normal course of work |
 
-Either way, the tool will **not** set impact for you, and `ce report` refuses to run
-until this step exists (`.reviewed`). If you already edited `ce-work/journeys.yaml` by
-hand:
+Select a journey to see its steps and what the spec will require; untick a step to leave
+it out. The page does not modify code.
+
+`ce review --agent` writes `ce-work/REVIEW-TASK.md`. Give it to your coding agent
+(`@ce-work/REVIEW-TASK.md` in Cursor). The agent lists the candidates, asks for your
+selection and levels, confirms them with you, and saves them.
+
+`ce` does not set impact levels, and `ce report` requires this step (`.reviewed`). If you
+edited `ce-work/journeys.yaml` by hand:
 
 ```bash
 ce review --stamp

@@ -926,9 +926,9 @@ def _waterfall_block(journey: dict, observed: dict | None,
 
 
 _IMPACT_HELP = (
-    ("critical", "Critical", "We'd page someone"),
-    ("important", "Important", "Fix it the same day"),
-    ("normal", "Normal", "Visible, not a page"),
+    ("critical", "Critical", "immediate response"),
+    ("important", "Important", "fix within a day"),
+    ("normal", "Normal", "fix in normal course"),
 )
 MAX_PICKS = 3
 
@@ -1005,21 +1005,15 @@ def _row(journey: dict, observed: dict | None, traces: list[dict] | None,
     vals = [str(v) for v in (oc.get("values") or [])]
     first = (journey.get("steps") or [{}])[0]
     root = expected_name(jid_raw, first, True) if first else jid_raw
-    spec_bits = [f"<li>One root span, <code>{_e(root)}</code>, with each step nested under it</li>"]
+    spec_bits = [f"<li>Root span <code>{_e(root)}</code>, steps as children</li>"]
     if ck:
-        spec_bits.append(f"<li>A journey id on every span: <code>{_e(ck)}</code> "
+        spec_bits.append(f"<li>Correlation key <code>{_e(ck)}</code> "
                          "<span class='tag'>proposed</span></li>")
     if oc.get("attribute"):
-        spec_bits.append(f"<li>How it ended: <code>{_e(oc['attribute'])}</code>"
+        spec_bits.append(f"<li>Outcome <code>{_e(oc['attribute'])}</code>"
                          + (f" = {' | '.join(_e(v) for v in vals)}" if vals else "")
                          + " <span class='tag'>proposed</span></li>")
-    questions = journey.get("needs_clarification") or []
-    q_html = ""
-    real_q = [q for q in questions if not str(q).startswith("business_impact is unset")]
-    if real_q:
-        q_html = ("<h4>Open questions</h4><ul class='questions'>"
-                  + "".join(f"<li>{_e(q)}</li>" for q in real_q) + "</ul>")
-    hint = ("<p class='hint'>This name is usually a folder, not a business flow.</p>"
+    hint = ("<p class='hint'>Looks like a folder name rather than a flow.</p>"
             if drop else "")
 
     return f"""
@@ -1039,16 +1033,14 @@ def _row(journey: dict, observed: dict | None, traces: list[dict] | None,
     {hint}
     <div class="detail-grid">
       <section>
-        <h4>Steps found in the code</h4>
+        <h4>Steps</h4>
         <ol class="steps">{''.join(steps_html) or '<li>No steps</li>'}</ol>
       </section>
       <section>
-        <h4>What the spec will ask for</h4>
+        <h4>Spec will require</h4>
         <ul class="spec-bits">{''.join(spec_bits)}</ul>
-        {q_html}
         <details class="adjust">
-          <summary>Adjust outcome values</summary>
-          <p class="sub">A string, never true/false. Leave blank if you're not sure.</p>
+          <summary>Edit outcome values</summary>
           <label>Outcome values (comma-separated)
             <input type="text" name="outcome-{jid}" value="{_e(', '.join(vals))}"></label>
           <label>Which of those count as success
@@ -1057,7 +1049,7 @@ def _row(journey: dict, observed: dict | None, traces: list[dict] | None,
       </section>
     </div>
     <details class="sentry-view">
-      <summary>How this looks in Sentry today, and after the spec</summary>
+      <summary>Sentry view: today and after</summary>
       {_waterfall_block(journey, observed, traces)}
       {_contract_block(journey, observed)}
     </details>
@@ -1077,8 +1069,8 @@ def _page(doc: dict, observed: dict | None = None,
                 "<code>ce init</code>.</p>")
     skipped = ""
     if unlikely:
-        skipped = (f'<details class="unlikely"><summary>Probably not journeys '
-                   f'({len(unlikely)}) — usually folders, not flows</summary>'
+        skipped = (f'<details class="unlikely"><summary>Likely not journeys '
+                   f'({len(unlikely)})</summary>'
                    + "".join(_row(j, observed, traces, i) for i, j in enumerate(unlikely))
                    + "</details>")
     legend = "".join(
@@ -1088,18 +1080,16 @@ def _page(doc: dict, observed: dict | None = None,
     body = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Choose journeys · ce review</title>
+<title>ce review</title>
 <style>{_CSS}</style>
 </head>
 <body>
 <main class="wrap">
   <header class="hero">
-    <p class="kicker">ce review · step 3 of 4</p>
-    <h1>Which flows would you page someone for?</h1>
-    <p class="lead">We found {n} candidate journey{'s' if n != 1 else ''} in the code.
-    Rate up to {MAX_PICKS}. Everything you leave on <b>Skip</b> is left out.
-    Only you can make this call: nothing in the code says which flow earns money, so
-    <code>ce</code> never sets it.</p>
+    <p class="kicker">ce review</p>
+    <h1>Choose journeys to instrument</h1>
+    <p class="lead">{n} candidate{'s' if n != 1 else ''} found. Set an impact level on up to
+    {MAX_PICKS}; the rest are skipped.</p>
     <div class="legend">{legend}</div>
     {provenance_banner(observed)}
   </header>
@@ -1108,16 +1098,15 @@ def _page(doc: dict, observed: dict | None = None,
     {skipped}
     <div class="bar" role="region" aria-label="Your picks">
       <div class="bar-left">
-        <span class="count"><b id="n">0</b> of {MAX_PICKS} picked</span>
-        <span class="picked" id="picked">Pick at least one</span>
+        <span class="count"><b id="n">0</b> of {MAX_PICKS} selected</span>
+        <span class="picked" id="picked">None selected</span>
       </div>
       <p id="err" role="alert"></p>
       <button type="submit" id="save" class="primary">Save review</button>
     </div>
   </form>
-  <p class="foot">This page runs on your machine (127.0.0.1) and does not change application
-  code. Prefer to talk it through? Run <code>ce review --agent</code> and your coding agent
-  will ask you instead.</p>
+  <p class="foot">Runs locally and does not modify code. To review in your coding agent
+  instead, run <code>ce review --agent</code>.</p>
 </main>
 <script>const MAX_PICKS = {MAX_PICKS};
 {_JS}</script>
@@ -1219,9 +1208,8 @@ h4 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacin
   border-radius: 50%; background: var(--soft); font: 11px var(--mono); color: var(--muted); }
 .step-where { margin-top: 2px; font-size: 12px; color: var(--muted); word-break: break-word; }
 .steps li:has(input:not(:checked)) .step-what { text-decoration: line-through; color: var(--muted); }
-.spec-bits, .questions { margin: 0 0 14px; padding-left: 18px; font-size: 14px; }
-.spec-bits li, .questions li { margin: 4px 0; }
-.questions { color: var(--muted); }
+.spec-bits { margin: 0 0 14px; padding-left: 18px; font-size: 14px; }
+.spec-bits li { margin: 4px 0; }
 .tag { font-size: 11px; color: var(--imp); }
 .adjust { margin-top: 6px; font-size: 13px; }
 .adjust summary, .sentry-view summary { cursor: pointer; color: var(--accent); font-size: 13px; }
@@ -1308,7 +1296,7 @@ function tally(changed) {
   if (picks.length > MAX_PICKS && changed) {
     // Undo the pick that went over the limit, and say why.
     changed.closest(".seg").querySelector('input[value=""]').checked = true;
-    err.textContent = "That's " + (MAX_PICKS + 1) + ". Skip one first: specs work best a few at a time.";
+    err.textContent = "Up to " + MAX_PICKS + ". Skip one to choose another.";
     return tally();
   }
   if (changed) err.textContent = "";
@@ -1321,7 +1309,7 @@ function tally(changed) {
   document.getElementById("n").textContent = now.length;
   document.getElementById("picked").textContent = now.length
     ? now.map((r) => r.querySelector(".row-title").textContent + " · " + LABEL[impactOf(r)]).join(",  ")
-    : "Pick at least one";
+    : "None selected";
   document.getElementById("save").setAttribute("aria-disabled", now.length ? "false" : "true");
 }
 document.querySelectorAll('input[name^="impact-"]').forEach((el) =>
@@ -1396,7 +1384,7 @@ document.getElementById("f").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = document.getElementById("err");
   const picks = rows().filter((r) => impactOf(r));
-  if (!picks.length) { err.textContent = "Rate at least one journey first."; return; }
+  if (!picks.length) { err.textContent = "Select at least one journey."; return; }
   const journeys = rows().map((row) => {
     const id = row.dataset.id, impact = impactOf(row);
     return {
@@ -1417,9 +1405,9 @@ document.getElementById("f").addEventListener("submit", async (e) => {
   const list = picks.map((r) => "<li><b>" + esc(r.querySelector(".row-title").textContent) + "</b> · " +
     LABEL[impactOf(r)] + "</li>").join("");
   document.body.innerHTML =
-    '<main class="done"><div class="check">✓</div><h1>Review saved</h1>' +
-    '<p class="lead">These get a spec:</p><ul>' + list + '</ul>' +
-    '<p class="lead">Next, back in your terminal:</p>' +
+    '<main class="done"><div class="check">✓</div><h1>Saved</h1>' +
+    '<p class="lead">Specs will be written for:</p><ul>' + list + '</ul>' +
+    '<p class="lead">Next:</p>' +
     '<div class="cmd"><span>ce report</span><button type="button" id="cp">Copy</button></div>' +
     '<p class="foot">You can close this tab.</p></main>';
   document.getElementById("cp").addEventListener("click", (ev) => {
@@ -1430,39 +1418,34 @@ document.getElementById("f").addEventListener("submit", async (e) => {
 
 
 AGENT_TASK = """\
-# Review the proposed journeys with the person
+# Review the proposed journeys with the user
 
-You are helping a person choose which business journeys get a Sentry instrumentation spec.
-**They decide. You ask, explain and record.** Do not change any source code.
+Help the user choose which journeys get a Sentry instrumentation spec. The user decides;
+you present the candidates and record their answers. Do not change any source code.
 
-## The one rule
-`business_impact` is the person's call. Never pick it, suggest a default, or fill one in
-because they seemed to agree with something else. Record only what they say explicitly,
-for each journey. If they say "you decide", tell them this tool needs their call, and why:
-nothing in the code says which flow earns money or would wake someone at night.
+## Rule
+Record `business_impact` only as the user states it, per journey. Do not choose, suggest
+or default a level. If the user asks you to decide, explain that the level must come from
+them.
 
-## How to run the conversation
-1. In two or three sentences, say what this is: {n} candidate journeys were found in the
-   code; they will pick up to {max_picks} for a spec, and rate each one.
-2. Show the candidates as a short numbered list: name and why it matters, one line each,
-   in the order below. Offer details (steps, evidence) on request; don't lead with them.
-3. Ask: "Which of these would you page someone for if it broke?" Then, for each journey
-   they name, ask which level it is:
-   - **critical**: we'd page someone
-   - **important**: fix it the same day
-   - **normal**: visible, but not worth a page
-4. Up to {max_picks} journeys. If they want more, say that specs work best a few at a time
-   and they can run the review again later.
-5. Read back the final list ("Sign up: critical, Checkout: important") and ask them to
-   confirm before you save anything.
+## Steps
+1. Briefly explain the task: {n} candidates were found; up to {max_picks} can be selected,
+   each with an impact level.
+2. List the candidates by name with their one-line description, in the order below.
+   Share steps and evidence only if asked.
+3. Ask which journeys to instrument and, for each, the impact level:
+   - **critical**: needs an immediate response
+   - **important**: fix within a day
+   - **normal**: fix in the normal course of work
+4. Accept at most {max_picks}. If the user wants more, they can run the review again later.
+5. Read back the final selection and ask the user to confirm before saving.
 
-If you can query their Sentry org (for example through the Sentry MCP), you may check which
-of these flows they already alert on or chart, and mention it as context ("you already alert
-on checkout errors"). That is what they told Sentry before; it is still not a decision.
+If you have access to the user's Sentry org (for example the Sentry MCP), you may note which
+candidates already have alerts or dashboards. Present it as context only.
 
 ## Saving
 Write `{work}/review-decisions.json`, listing every candidate id below. Kept journeys
-carry the level the person gave; all others have `"keep": false`:
+carry the level the user gave; all others have `"keep": false`:
 
 ```json
 {{"reviewed_via": "agent conversation",
@@ -1478,7 +1461,7 @@ Then run:
 ce review --apply {work}/review-decisions.json --work {work}
 ```
 
-Tell the person the next step is `ce report`.
+Then tell the user the next step is `ce report`.
 
 ## Candidates
 
@@ -1491,7 +1474,7 @@ def write_agent_task(work: Path, doc: dict) -> Path:
     It writes nothing to journeys.yaml itself; the agent saves through --apply."""
     likely = [j for j in doc.get("journeys") or [] if not suggest_drop(j)]
     unlikely = [j for j in doc.get("journeys") or [] if suggest_drop(j)]
-    lines = ["| # | id | Journey | Why it matters | Confidence |", "| --- | --- | --- | --- | --- |"]
+    lines = ["| # | id | Journey | Description | Confidence |", "| --- | --- | --- | --- | --- |"]
     for i, j in enumerate(likely, 1):
         why = _why_short(j).replace("|", "/")
         lines.append(f"| {i} | `{j.get('id')}` | {j.get('name') or j.get('id')} | {why} | "
@@ -1504,9 +1487,9 @@ def write_agent_task(work: Path, doc: dict) -> Path:
             lines.append(f"{k}. {what or s.get('id')}" + (f" ({where})" if where else ""))
     if unlikely:
         lines.append("")
-        lines.append("Probably not journeys (usually folders): "
+        lines.append("Likely not journeys: "
                      + ", ".join(f"`{j.get('id')}`" for j in unlikely)
-                     + ". Mention them only if the person asks.")
+                     + ". Mention only if asked.")
     task = AGENT_TASK.format(n=len(likely), max_picks=MAX_PICKS, work=work,
                              table="\n".join(lines))
     out = work / "REVIEW-TASK.md"
@@ -1632,7 +1615,7 @@ def main(argv: list[str] | None = None) -> int:
         out = write_agent_task(work, _load_yaml(yaml_path))
         print(f"wrote {out}\n"
               f"Ask your coding agent to follow it, e.g. in Cursor: @{out}\n"
-              "It will ask you which journeys matter and save only your answers.",
+              "It lists the candidates, asks for your selection and saves your answers.",
               file=sys.stderr)
         return 0
 

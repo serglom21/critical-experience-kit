@@ -1,36 +1,36 @@
 ---
 title: Get started
-description: What ce does and every step from installing it to a reviewed instrumentation pull request.
+description: What ce does and the steps from installing it to a reviewed instrumentation pull request.
 order: 1
 ---
 
 # Critical Experience kit (`ce`)
 
-`ce` gets a service's **business journeys** instrumented in Sentry: checkout, sign-up, send funds, provision a project. It finds the journeys in the code, works out what Sentry is missing for each one, and writes a **spec** that your own AI coding agent implements.
+`ce` helps instrument a service's business journeys in Sentry, such as checkout, sign-up or creating a project. It finds the journeys in the code, checks what Sentry is missing for each one, and writes a spec that a coding agent implements.
 
-`ce` never writes application code. It produces documents. Your agent writes the code, and a Warden check compares the pull request against the spec.
+`ce` produces documents, not application code. The coding agent writes the code, and a Warden check compares the pull request against the spec.
 
-| Step | Command | Who | Result |
-|---|---|---|---|
-| 1. Install | `pip install git+…` | Once per machine | `ce` on your path |
-| 2. Find journeys | `ce discover` | SE or customer, in the service repo | Candidate journeys |
-| 3. Choose them | `ce review` | **A person who knows the business** | 2–3 journeys, each with an impact rating |
-| 4. Write specs | `ce report` | Same | `.agents/journeys/<id>-SPEC.md` |
-| 5. Implement | Your coding agent | The customer | An instrumentation pull request |
-| 6. Check | Warden, in CI | Automatic | PR comments where code drifts from the spec |
+| Step | Command | Result |
+|---|---|---|
+| 1. Install | `pip install git+…` | `ce` on your path |
+| 2. Find journeys | `ce discover` | Candidate journeys |
+| 3. Choose journeys | `ce review` | Up to 3 journeys, each with an impact level |
+| 4. Write specs | `ce report` | `.agents/journeys/<id>-SPEC.md` |
+| 5. Implement | Coding agent | An instrumentation pull request |
+| 6. Check | Warden, in CI | PR comments where code differs from the spec |
 
 ## 1. Install
 
-Python 3.9 or later. A virtual environment keeps it separate from the service's own packages:
+Python 3.9 or later, in a virtual environment:
 
 ```bash
 python3 -m venv ~/.venvs/ce && source ~/.venvs/ce/bin/activate
 pip install git+https://github.com/serglom21/critical-experience-kit
 cd /path/to/your-service
-ce doctor          # shows what is installed and what is missing
+ce doctor          # lists what is installed and what is missing
 ```
 
-To update later, run the same `pip install` with `--upgrade`. If `ce` is not found, the virtual environment isn't active: run the `source` line again in each new shell.
+To update, run the same `pip install` with `--upgrade`. If `ce` is not found, activate the virtual environment again in the new shell.
 
 ## 2. Find journeys
 
@@ -38,13 +38,13 @@ Run from the service root. Working files go to `ce-work/`; add it to `.gitignore
 
 ```bash
 export CE_PROXY_URL={{PROXY_URL}}
-export CE_PROXY_TOKEN=cep_...            # ask your SE for one
+export CE_PROXY_TOKEN=cep_...            # from your SE
 ce discover --no-sentry
 ```
 
-With a proxy token set, an LLM reads the code through the hosted proxy, and every file and line it cites is checked. This works in any language and takes 2–15 minutes. Model usage is usually under $1 per repo. The first line of output says which method `ce` picked and why.
+With a proxy token set, an LLM reads the code through the hosted proxy, and each file and line it cites is checked. This works in any language, takes 2–15 minutes, and usually costs under $1 in model usage. The first line of output shows which method `ce` used.
 
-If the customer's policy allows only their own model, run `ce discover --explorer task` instead. It writes instructions for their coding agent, which reads the code; `ce` then checks the answer. Nothing leaves the machine through `ce`. See [Discovery](/discovery) for both options and exactly what is sent where.
+If only the customer's own model may read the code, run `ce discover --explorer task`. It writes instructions for their coding agent, and `ce` checks the result. Nothing is sent by `ce` in this mode. See [Discovery](/discovery) for details.
 
 ## 3. Choose journeys
 
@@ -52,17 +52,19 @@ If the customer's policy allows only their own model, run `ce discover --explore
 ce review
 ```
 
-This opens a local page (127.0.0.1 only) listing every candidate, each starting on **Skip**. Rate **up to 3**:
+This opens a local page listing the candidates. Set an impact level on up to 3; the rest are skipped.
 
-- **Critical**: we'd page someone if it broke
-- **Important**: fix it the same day
-- **Normal**: visible, but not worth a page
+| Level | Meaning |
+|---|---|
+| Critical | Needs an immediate response |
+| Important | Fix within a day |
+| Normal | Fix in the normal course of work |
 
-Click a journey to see its steps, what the spec will ask for, and how it looks in Sentry today. You can untick a step to leave it out. With a row focused, the keys `s`, `n`, `i` and `c` set the rating.
+Select a journey to see its steps and what the spec will require. Untick a step to leave it out. With a row focused, `s`, `n`, `i` and `c` set the level.
 
-**Prefer to talk it through?** Run `ce review --agent`. It writes `ce-work/REVIEW-TASK.md`; give that to your coding agent (`@ce-work/REVIEW-TASK.md` in Cursor). The agent walks you through the candidates in chat, asks which ones matter, and saves only your answers.
+To review in a coding agent instead, run `ce review --agent`. It writes `ce-work/REVIEW-TASK.md`; give it to the agent (for example `@ce-work/REVIEW-TASK.md` in Cursor). The agent lists the candidates, asks for your selection, and saves it.
 
-Nothing in the code says which flows earn money, so `ce` never sets the rating itself, and `ce report` will not run until this step is done. If you edited `ce-work/journeys.yaml` by hand, run `ce review --stamp` instead.
+`ce` does not set impact levels itself, and `ce report` requires this step. If you edited `ce-work/journeys.yaml` by hand, run `ce review --stamp`.
 
 ## 4. Write specs
 
@@ -70,15 +72,15 @@ Nothing in the code says which flows earn money, so `ce` never sets the rating i
 ce report
 ```
 
-This writes one spec per kept journey to `.agents/journeys/<id>-SPEC.md`. **Commit those.** It also adds, if missing, a pointer in `AGENTS.md`, a Cursor rule, the Warden skill and `warden.toml`. Everything else stays in `ce-work/`. Don't commit that folder.
+This writes one spec per selected journey to `.agents/journeys/<id>-SPEC.md`; commit those. It also adds, if missing, a pointer in `AGENTS.md`, a Cursor rule, the Warden skill and `warden.toml`. Everything else stays in `ce-work/`, which is not committed.
 
-If a kept journey has **no instrumentation at all** yet, `ce report` skips it and says so: by default those start with a conversation, not a gap list. To write a spec from scratch anyway, run `ce report --include-absent`.
+Journeys with no instrumentation are skipped by default. To write specs for them, run `ce report --include-absent`.
 
-A spec lists exactly which spans and attributes to add, which Sentry APIs to use, and how to verify the result. Its sections are described in the [Reference](/reference#the-spec).
+Each spec lists the spans and attributes to add, the Sentry APIs to use, and how to verify the result. See [Reference](/reference#the-spec) for its sections.
 
-## 5. Implement with your agent
+## 5. Implement with a coding agent
 
-One journey per session, in a new branch. In Cursor, open a new chat in the repo and paste:
+Implement one journey per session, in a new branch. In Cursor, open a chat in the repo and paste:
 
 ```
 Implement the Sentry instrumentation spec in @.agents/journeys/<id>-SPEC.md
@@ -100,9 +102,9 @@ With Claude Code or another CLI agent:
 claude -p "Implement .agents/journeys/<id>-SPEC.md against this repo. Only §4. Exact names. APIs from §5 only. Stop and ask if a span has no clear location."
 ```
 
-Span names and attribute keys must match the spec exactly. A typo causes no error, just missing data. Don't ask an agent to "add Sentry tracing" in general, and don't implement several journeys in one session.
+Span names and attribute keys must match the spec exactly; a typo produces no error and no data.
 
-The spec's API section (§5) covers JavaScript/TypeScript, Python and Go. If the service has no Sentry SDK yet, the spec starts with a setup step for it. In other languages (Ruby, Java, …) the spans and attributes are still right, but the agent maps them to that language's Sentry SDK itself.
+§5 covers JavaScript/TypeScript, Python and Go, and includes SDK setup when no Sentry SDK is installed. For other languages, the agent maps the spans and attributes to that language's Sentry SDK.
 
 ## 6. Check the pull request
 
@@ -112,14 +114,14 @@ In CI:
 npm install -g @sentry/warden
 ```
 
-Warden needs a model provider key (`WARDEN_ANTHROPIC_API_KEY` or `WARDEN_OPENAI_API_KEY`), not a Sentry token. It reads the spec from `.agents/journeys/`. It starts with `failOn = "off"`, so its findings are PR comments. Switch to `"high"` after the first clean pull request if you want it to block merges.
+Warden needs a model provider key (`WARDEN_ANTHROPIC_API_KEY` or `WARDEN_OPENAI_API_KEY`) and reads the spec from `.agents/journeys/`. It starts with `failOn = "off"`, so findings are PR comments. Set it to `"high"` to block merges.
 
-After the change ships, paste the queries from spec §7 into Sentry's Trace Explorer to confirm the data arrives. To check a local run before shipping, run `ce local --resolved ce-work/resolved.json --drive '<command that exercises the journey>'`, which works in any language.
+After release, run the queries from spec §7 in Trace Explorer to confirm the data. To check a local run first: `ce local --resolved ce-work/resolved.json --drive '<command that exercises the journey>'`.
 
-## Principles
+## Design principles
 
-1. **Never write application code.** The deliverable is a spec. The customer's approved model writes the code.
-2. **Only ask for what is missing.** Every requirement comes from a check that failed. What already works is guarded, not asked for again.
-3. **Never rank by traffic.** Health checks dominate volume; refunds are rare and expensive.
-4. **Never guess business impact.** A person sets it in `ce review`.
-5. **The model proposes, the validator disposes.** Every citation an LLM makes is checked against the repo, and anything unverifiable is dropped.
+1. `ce` writes specs, not application code.
+2. A spec only asks for what is missing; what already works is checked for regressions.
+3. Journeys are not ranked by traffic volume.
+4. Impact levels come from a person, not from the code.
+5. Every citation an LLM makes is checked against the repo; unverifiable ones are dropped.

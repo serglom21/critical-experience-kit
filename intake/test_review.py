@@ -78,9 +78,14 @@ class TestDefaultDrop(unittest.TestCase):
         # success_values must never be pre-filled — that is inferring
         # which outcomes count as success.
         self.assertIn('name="success-checkout" value=""', html)
-        self.assertIn("Probably not journeys", html)
+        self.assertIn("Likely not journeys", html)
         self.assertGreater(html.find('class="unlikely"'), html.find("impact-checkout"))
         self.assertGreater(html.find("impact-web"), html.find('class="unlikely"'))
+
+    def test_open_questions_are_not_on_the_page(self):
+        doc = json.loads(json.dumps(SAMPLE))
+        doc["journeys"][0]["needs_clarification"] = ["Step order was proposed — confirm."]
+        self.assertNotIn("Step order was proposed", _page(doc).decode())
 
     def test_review_is_pick_a_few_not_drop_the_rest(self):
         """The old page kept all 14 Supabase candidates by default, so choosing 3 meant
@@ -98,17 +103,17 @@ class TestGuidedPage(unittest.TestCase):
         """The first review HTML dumped radios with no briefing, so engineers
         did not know why a journey was proposed or what keeping it meant."""
         html = _page(SAMPLE).decode()
-        self.assertIn("Which flows would you page someone for?", html)
-        self.assertIn("Steps found in the code", html)
-        self.assertIn("What the spec will ask for", html)
+        self.assertIn("Choose journeys to instrument", html)
+        self.assertIn("<h4>Steps</h4>", html)
+        self.assertIn("Spec will require", html)
         self.assertIn("Now (current)", html)
         self.assertIn("If you keep this", html)
-        self.assertIn("does not change application", html)
+        self.assertIn("does not modify code", html)
         self.assertIn("ce does not patch your app", html)
         self.assertIn("POST /api/checkout/session", html)
         self.assertIn("data-tab=\"now\"", html)
         self.assertIn("data-tab=\"after\"", html)
-        self.assertIn("We'd page someone", html)
+        self.assertIn("immediate response", html)
         self.assertIn("Proposed from source", html)
         self.assertIn("ce review --agent", html)
 
@@ -326,11 +331,11 @@ class TestAgentReview(unittest.TestCase):
         text = out.read_text()
         self.assertIn("`checkout`", text)
         self.assertIn("POST /api/checkout/session", text)
-        self.assertIn("Never pick it, suggest a default", text)
+        self.assertIn("Do not choose, suggest\nor default a level", text)
         self.assertIn("ce review --apply", text)
         self.assertIn(f"up to {MAX_PICKS}", text.lower())
         # folders stay out of the main list
-        self.assertIn("Probably not journeys (usually folders): `web`", text)
+        self.assertIn("Likely not journeys: `web`", text)
 
     def test_agent_flag_writes_the_task_and_nothing_else(self):
         d = self._work()
