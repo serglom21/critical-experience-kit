@@ -563,6 +563,56 @@ class TestRun5Fixes(unittest.TestCase):
         self.assertTrue(cp.exists())
 
 
+class TestProxyEndpoint(unittest.TestCase):
+    """The packaged CLI must not carry the OpenRouter key; a hosted proxy holds it."""
+
+    def test_default_is_openrouter_direct(self):
+        self.assertEqual(ex.resolve_endpoint({"OPENROUTER_API_KEY": "sk"}), (ex.OPENROUTER_URL, "sk", "openrouter"))
+        self.assertEqual(ex.resolve_endpoint({})[1], None)
+
+    def test_proxy_url_and_token_win_over_a_direct_key(self):
+        url, cred, via = ex.resolve_endpoint({"CE_PROXY_URL": "https://ce-proxy.vercel.app/",
+                                              "CE_PROXY_TOKEN": "cep_x", "OPENROUTER_API_KEY": "sk"})
+        self.assertEqual((url, cred, via), ("https://ce-proxy.vercel.app/api/v1/chat/completions", "cep_x", "proxy"))
+
+    def test_proxy_without_token_has_no_credential(self):
+        """Never fall back to sending the OpenRouter key to a proxy URL."""
+        self.assertEqual(ex.resolve_endpoint({"CE_PROXY_URL": "https://p", "OPENROUTER_API_KEY": "sk"})[1], None)
+
+    def test_full_path_is_kept(self):
+        self.assertEqual(ex.resolve_endpoint({"CE_PROXY_URL": "https://p/api/v1/chat/completions",
+                                              "CE_PROXY_TOKEN": "t"})[0], "https://p/api/v1/chat/completions")
+
+    def test_proxy_error_hints(self):
+        budget = '{"error": {"code": 402, "message": "daily token budget for \'sergio\' is spent"}}'
+        self.assertIn("CE_PROXY_TOKEN", ex._http_error_hint(401, "{}", "proxy"))
+        self.assertIn("daily token budget", ex._http_error_hint(402, budget, "proxy"))
+        self.assertIn("OPENROUTER_API_KEY", ex._http_error_hint(401, "{}", "openrouter"))
+
+    def test_402_is_not_retried(self):
+        import io
+        import urllib.error
+        from unittest import mock
+        calls = {"n": 0}
+
+        def urlopen(req, timeout=0):
+            calls["n"] += 1
+            raise urllib.error.HTTPError(req.full_url, 402, "x", {}, io.BytesIO(b'{"error":{"message":"spent"}}'))
+
+        with mock.patch.object(ex.urllib.request, "urlopen", urlopen), mock.patch.object(ex.time, "sleep"):
+            with self.assertRaises(RuntimeError) as cm:
+                ex.chat_openrouter([], "m", "t", [], url="https://p/api/v1/chat/completions", via="proxy")
+        self.assertEqual(calls["n"], 1)
+        self.assertIn("spent", str(cm.exception))
+
+    def test_cli_refuses_to_run_without_a_credential(self):
+        from unittest import mock
+        root = make_repo(REPO)
+        out = Path(tempfile.mkdtemp())
+        with mock.patch.dict(ex.os.environ, {"CE_PROXY_URL": "https://p"}, clear=True):
+            self.assertEqual(ex.main(["--repo", str(root), "--mode", "openrouter", "--out", str(out)]), 2)
+
+
 class TestCostControl(unittest.TestCase):
     def test_old_tool_results_are_elided_but_stay_paired(self):
         msgs, labels = [{"role": "system", "content": "s"}, {"role": "user", "content": "task"}], {}

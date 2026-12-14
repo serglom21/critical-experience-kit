@@ -150,9 +150,11 @@ ce explore --repo . --mode task --out ce-work           # writes ce-work/discove
 #    their agent reads the repo, writes ce-work/discovery.json, then:
 ce explore --repo . --ingest ce-work/discovery.json --out ce-work
 
-# B. an LLM explores here via OpenRouter
-export OPENROUTER_API_KEY=...                           # model: --model or CE_EXPLORER_MODEL
+# B. an LLM explores here, through the hosted ce proxy (holds the OpenRouter key; see proxy/)
+export CE_PROXY_URL=https://<project>.vercel.app CE_PROXY_TOKEN=cep_...
 ce explore --repo . --mode openrouter --out ce-work
+#    or straight to OpenRouter with your own key (development):
+#    export OPENROUTER_API_KEY=...                       # model: --model or CE_EXPLORER_MODEL
 
 # either way it plugs into the normal flow
 ce discover --explorer {task|openrouter|ingest} [--discovery ce-work/discovery.json]
