@@ -16,3 +16,23 @@ if (menu) menu.addEventListener("click", () => {
   const open = document.body.classList.toggle("nav-open");
   menu.setAttribute("aria-expanded", String(open));
 });
+
+// Highlight the section in view, in the sidebar.
+const links = [...document.querySelectorAll(".side .sections a")];
+if (links.length && "IntersectionObserver" in window) {
+  const byId = new Map(links.map((a) => [a.getAttribute("href").slice(1), a]));
+  const obs = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (e.isIntersecting) {
+        links.forEach((a) => a.classList.remove("active"));
+        byId.get(e.target.id)?.classList.add("active");
+      }
+    }
+  }, { rootMargin: "-70px 0px -70% 0px" });
+  byId.forEach((_, id) => { const h = document.getElementById(id); if (h) obs.observe(h); });
+}
+// On phones, close the menu after picking a section.
+document.querySelectorAll(".side a").forEach((a) => a.addEventListener("click", () => {
+  document.body.classList.remove("nav-open");
+  menu?.setAttribute("aria-expanded", "false");
+}));

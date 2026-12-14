@@ -68,11 +68,14 @@ function renderer(toc, ids = new Set()) {
 }
 
 function page(p, pages) {
-  const nav = pages.map((q) =>
-    `<a href="${url(q.slug)}"${q.slug === p.slug ? ' aria-current="page"' : ""}>${esc(q.meta.title)}</a>`).join("\n");
-  const toc = p.toc.length > 1
-    ? `<nav class="toc" aria-label="On this page"><p>On this page</p>${p.toc.map((t) => `<a href="#${t.id}">${t.text}</a>`).join("")}</nav>`
-    : "";
+  // One list: the four pages, with the current page's sections nested under it.
+  const nav = pages.map((q) => {
+    const here = q.slug === p.slug;
+    const link = `<a class="page" href="${url(q.slug)}"${here ? ' aria-current="page"' : ""}>${esc(q.meta.title)}</a>`;
+    const subs = here && q.toc.length > 1
+      ? `<div class="sections">${q.toc.map((t) => `<a href="#${t.id}">${t.text}</a>`).join("")}</div>` : "";
+    return `<div class="group${here ? " open" : ""}">${link}${subs}</div>`;
+  }).join("\n");
   const i = pages.indexOf(p);
   const prev = pages[i - 1], next = pages[i + 1];
   const title = p.slug === "index" ? SITE : `${p.meta.title} · ${SITE}`;
@@ -106,7 +109,6 @@ ${p.html}
 </footer>
 <p class="raw">For agents: <a href="${url(p.slug, ".md")}">this page as Markdown</a> · <a href="/llms-full.txt">all docs in one file</a></p>
 </main>
-${toc}
 </div>
 <script src="/site.js" defer></script>
 </body>

@@ -1,7 +1,7 @@
 ---
 title: For agents
 description: Instructions for AI coding agents that run ce, perform task-mode discovery, or implement a ce spec. Machine-readable versions of every page are linked here.
-order: 8
+order: 4
 ---
 
 # For AI agents

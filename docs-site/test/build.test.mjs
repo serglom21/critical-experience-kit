@@ -9,7 +9,7 @@ const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const pages = build();
 
 test("every page is built as HTML and as Markdown", () => {
-  assert.ok(pages.length >= 10);
+  assert.equal(pages.length, 4);
   for (const p of pages) {
     assert.ok(existsSync(join(OUT, `${p.slug}.html`)), p.slug);
     assert.ok(existsSync(join(OUT, `${p.slug}.md`)), p.slug);
