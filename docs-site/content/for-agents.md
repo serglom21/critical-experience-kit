@@ -22,7 +22,7 @@ Identify which of these applies before acting.
 
 ```bash
 ce doctor
-ce discover --no-sentry      # picks the LLM if a proxy token or key is set; prints its choice
+ce discover                  # picks the LLM if a proxy token or key is set; prints its choice
 ce review                    # the user selects journeys
 ce report
 ```
@@ -33,6 +33,8 @@ ce report
 - If the user has no proxy token or model key, run `ce discover --explorer task` and act as the explorer (role 2): you read the code yourself. Then run `ce discover --explorer ingest --discovery ce-work/discovery.json`.
 - Install with `pip install git+https://github.com/serglom21/critical-experience-kit`, in a virtual environment.
 - Report `ce-work/discovery-report.md` to the user, including any test names left unaccounted for.
+- Sentry data is read when the user has set `SENTRY_AUTH_TOKEN` and `SENTRY_ORG`. Without them, a non-interactive run skips it. Do not ask the user for a token in chat.
+- If you have the Sentry MCP and `ce-work/SENTRY-MCP.md` exists, follow it: run the two `search_traces` queries, write `ce-work/mcp-spans.json`, then run the `ce snapshot … --merge-into ce-work/observed.json` command it gives. Do this before `ce review`.
 
 ### 2. Task-mode discovery: you are the explorer
 
@@ -46,7 +48,7 @@ The user ran `ce discover --explorer task` (or `ce explore --mode task`), or ask
 6. Write the result to `ce-work/discovery.json`, then run:
 
 ```bash
-ce discover --explorer ingest --discovery ce-work/discovery.json --no-sentry
+ce discover --explorer ingest --discovery ce-work/discovery.json
 ```
 
 7. Do not modify any source files.

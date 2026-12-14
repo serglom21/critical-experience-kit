@@ -423,12 +423,16 @@ def provenance_banner(observed: dict | None) -> str:
             "</aside>"
         )
     elif _is_live(observed):
+        # Say which half came from Sentry: an MCP-only or attributes-only run used
+        # to be described as both.
+        merged = str((observed.get("_provenance") or {}).get("merged") or "")
+        parts = merged.split("live Sentry (", 1)[1].rstrip(")") if "live Sentry (" in merged \
+            else "span names and attributes"
         inner = (
             "<aside class='banner live'>"
             "<strong>This pass used source plus live Sentry.</strong> "
-            "Attributes from the documented API "
-            "(<code>source_type</code> sentry vs user). Span names from MCP "
-            "when present. Heuristics are labelled wherever they appear."
+            f"From Sentry: {html.escape(parts)}. The rest comes from the code scan. "
+            "Heuristics are labelled wherever they appear."
             "</aside>"
         )
     else:

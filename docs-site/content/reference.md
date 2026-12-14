@@ -14,7 +14,7 @@ Run `ce <command> --help` for every flag. Commands write to `ce-work/` in the cu
 
 | Command | What it does | Main flags |
 |---|---|---|
-| `ce discover` | Finds journeys, reads existing instrumentation, prepares `ce-work/` | `--explorer auto\|openrouter\|task\|ingest\|heuristic` (default `auto`: see [Discovery](/discovery#options)), `--discovery FILE`, `--no-sentry`, `--sentry --org ORG [--project P]`, `--model ID` |
+| `ce discover` | Finds journeys, reads existing instrumentation, prepares `ce-work/` | `--explorer auto\|openrouter\|task\|ingest\|heuristic` (default `auto`: see [Discovery](/discovery#options)), `--discovery FILE`, `--model ID`, `--sentry`/`--no-sentry`, `--org`, `--project`, `--host` (see [Connect Sentry](/discovery#connect-sentry)) |
 | `ce review` | Local page to pick up to 3 journeys and rate their impact | `--agent` (your coding agent asks you in chat instead), `--apply FILE` (save decisions from JSON), `--stamp` (mark a hand-edited file as reviewed), `--no-browser`, `--port N` |
 | `ce report` | Gap check, profile and specs. Copies specs to `.agents/journeys/` | `--include-absent` |
 
@@ -30,7 +30,7 @@ Run `ce <command> --help` for every flag. Commands write to `ce-work/` in the cu
 | `ce intake --discovered journeys.yaml [--declared FILE]` | Merges discovered and customer-named journeys. Named ones win. |
 | `ce scan --repo . --out observed.json` | Infers existing instrumentation from source |
 | `ce local --resolved resolved.json --drive '<cmd>'` | Runs your command against a local Sentry collector and grades what arrives. Any language. |
-| `ce snapshot --org ORG [--project P]` | Reads existing telemetry from Sentry. Needs `SENTRY_AUTH_TOKEN`, or `--from-mcp` with saved Sentry MCP output. |
+| `ce snapshot --org ORG [--project P]` | Reads existing telemetry from Sentry. Needs `SENTRY_AUTH_TOKEN`, `--from-mcp` with saved Sentry MCP output, or both. `--merge-into ce-work/observed.json` adds it to an existing scan. `--list-projects` lists the org's projects. |
 | `ce gap --resolved … --observed …` | Checks journeys against the [gap rules](#gap-rules) |
 | `ce profile --observed …` | Splits automatic from custom instrumentation |
 | `ce spec --resolved … --gap … --out-dir specs [--sdk auto\|javascript\|python\|go]` | Writes specs |
@@ -47,7 +47,10 @@ Run `ce <command> --help` for every flag. Commands write to `ce-work/` in the cu
 | `CE_PROXY_URL` | Proxy address. Default `{{PROXY_URL}}`. |
 | `OPENROUTER_API_KEY` | Direct OpenRouter access, used only when no proxy token or URL is set |
 | `CE_EXPLORER_MODEL` | Model for discovery. Default `anthropic/claude-sonnet-5.5`. |
-| `SENTRY_AUTH_TOKEN` | Read live telemetry. Never written to disk. |
+| `SENTRY_AUTH_TOKEN` | Personal or service account token with `org:read`, to read Sentry data. Never written to disk. |
+| `SENTRY_ORG` | Organization slug. With `SENTRY_AUTH_TOKEN`, `ce discover` reads Sentry without asking. |
+| `SENTRY_PROJECT` | Optional. Limits Sentry data to one project. |
+| `SENTRY_URL` | Self-hosted Sentry only. sentry.io regions are found automatically. |
 
 ## The spec
 

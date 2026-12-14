@@ -53,35 +53,42 @@ Implement Sentry instrumentation only from `.agents/journeys/<id>-SPEC.md`.
 - If a required span has no clear location in this repo, stop and ask.
 """
 
-MCP_PROMPT = """# Fetch live Sentry data for `ce`
+MCP_PROMPT = """# Read span names from Sentry with the Sentry MCP
 
-`ce` cannot speak MCP itself — MCP lives in Cursor. Authenticate the Sentry
-MCP server, then save the tool results as JSON for `ce snapshot --from-mcp`.
+`ce` reads attributes from the Sentry API with `SENTRY_AUTH_TOKEN`. Span names
+come from the Sentry MCP server, which your coding agent can call. This file is
+the task for your agent.
 
-1. Authenticate the Sentry MCP (the `mcp_auth` tool on the Sentry server).
-2. Call `search_events` with dataset `spans`, fields
-   `['span.description', 'count()']`, sort `-count()`, stats period `30d`.
-   Save the JSON to `ce-work/mcp-spans.json`.
-3. Prefer a second `search_events` with fields `['span.op', 'count()']` in the
-   same file (or a sibling `ce-work/mcp-ops.json` merged in).
-4. Optional, for a real waterfall on `ce review`: fetch one example trace
-   (MCP `get_trace` / equivalent) and save the spans as
-   `ce-work/mcp-trace.json` (`{ "spans": [ { "span_id", "parent_span_id",
-   "name" or "description", "op", "data" } ] }`). Without this file, the
-   review page sketches structure from span names or from source routes —
-   it never invents latency.
-5. Then, with an org slug and `SENTRY_AUTH_TOKEN` (org:read) for the
-   **documented** attributes API:
+## Connect the Sentry MCP
+
+- Cursor: Settings > Cursor Settings > MCP, add `https://mcp.sentry.dev/mcp`.
+- Claude Code: `claude mcp add --transport http sentry https://mcp.sentry.dev/mcp`
+- Other clients: https://docs.sentry.io/product/sentry-mcp/
+
+Sign in to Sentry when the client asks.
+
+## Task for the agent
+
+1. Call `search_traces` with `organizationSlug` set to the org,
+   `fields: ["span.description", "count()"]`, `sort: "-count()"`,
+   `period: "30d"`, `limit: 100`. Add `projectSlug` to scope to one project.
+2. Call `search_traces` again with `fields: ["span.op", "count()"]`,
+   `limit: 50`, same org, project and period.
+3. Write both tool results, unchanged, as a JSON array to
+   `ce-work/mcp-spans.json`: `[<result of 1>, <result of 2>]`.
+
+## Then
+
+Add the span names to the existing `ce-work/` without re-running discovery:
 
 ```bash
-export SENTRY_AUTH_TOKEN=...
-ce snapshot --org YOUR_ORG --from-mcp ce-work/mcp-spans.json --out ce-work/observed.json
-ce report
+ce snapshot --org YOUR_ORG --from-mcp ce-work/mcp-spans.json --merge-into ce-work/observed.json
 ```
 
-Do not use undocumented span query endpoints. Span names come from MCP;
-attribute presence comes from `trace-items/attributes/` (`source_type`
-sentry vs user).
+With `SENTRY_AUTH_TOKEN` set, this also reads attributes. `ce discover` picks up
+`ce-work/mcp-spans.json` automatically on its next run.
+
+`ce` does not call the undocumented span query endpoint.
 """
 
 

@@ -45,13 +45,13 @@ If `ce` is not found, the virtual environment is not active in this shell: run t
 
 ```bash
 # Your own agent reads the code (nothing leaves the machine):
-ce discover --explorer task --no-sentry
+ce discover --explorer task
 #   give ce-work/discovery-task.md to your coding agent; it writes ce-work/discovery.json
-ce discover --explorer ingest --discovery ce-work/discovery.json --no-sentry
+ce discover --explorer ingest --discovery ce-work/discovery.json
 
 # Or, with a proxy token from your SE:
 export CE_PROXY_TOKEN=cep_...
-ce discover --no-sentry
+ce discover
 ```
 
 This writes `ce-work/` (gitignored). Read `ce-work/discovery-report.md` first: it says
@@ -59,19 +59,31 @@ which journeys were kept, which were dropped and why. Plain `ce discover` prints
 method it picked: the proxy when a token is set, otherwise name-based rules for JS/TS and
 Python, otherwise task mode.
 
-Without `--no-sentry`, on a TTY it asks whether to fetch **live** telemetry from Sentry:
+### Connect Sentry (optional)
 
-- **Token present** (`SENTRY_AUTH_TOKEN`) plus `--org`: documented attributes
-  API, plus span names from `--from-mcp` if you saved MCP JSON.
-- **No token:** it writes `ce-work/SENTRY-MCP.md`. In Cursor, authenticate the
-  Sentry MCP (`mcp_auth`), run `search_events` (dataset `spans`), save the JSON
-  to `ce-work/mcp-spans.json`, then:
+If the service already sends data to Sentry, connect it so `ce` compares the journeys
+with what Sentry received in the last 30 days, not only with the code:
 
 ```bash
-ce snapshot --org YOUR_ORG --from-mcp ce-work/mcp-spans.json --out ce-work/observed.json
+export SENTRY_AUTH_TOKEN=sntryu_...   # User Settings > Personal Tokens, scope org:read
+export SENTRY_ORG=your-org
+export SENTRY_PROJECT=backend         # optional
+ce discover
 ```
 
-Never uses undocumented span query endpoints.
+With both variables set, `ce discover` reads Sentry without asking (`--no-sentry` skips it).
+Organization tokens (`sntrys_...`) only have `org:ci` and do not work. The region is found
+automatically; set `SENTRY_URL` for self-hosted Sentry.
+
+Span names come from the Sentry MCP in your coding agent (`https://mcp.sentry.dev/mcp`).
+Give the agent `ce-work/SENTRY-MCP.md`; it saves `ce-work/mcp-spans.json`. Then:
+
+```bash
+ce snapshot --org your-org --from-mcp ce-work/mcp-spans.json --merge-into ce-work/observed.json
+```
+
+Requests to Sentry are read-only, the token is never written to disk, and Sentry data is not
+sent to the model. Full steps: https://ce-docs.sentry.dev/discovery#connect-sentry
 
 ## 2. Review journeys
 

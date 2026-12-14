@@ -74,9 +74,36 @@ def _get(url: str, token: str) -> Any:
             return json.loads(resp.read().decode())
     except urllib.error.HTTPError as exc:
         body = exc.read().decode()[:400]
-        sys.exit(f"error: HTTP {exc.code} for {url}\n{body}")
+        sys.exit(f"error: HTTP {exc.code} for {url}\n{body}{_auth_hint(exc.code, token)}")
     except urllib.error.URLError as exc:
         sys.exit(f"error: cannot reach {url}: {exc.reason}")
+
+
+def _auth_hint(code: int, token: str) -> str:
+    """Organization tokens (sntrys_) only carry org:ci, so they get 403 here. That
+    used to surface as a bare HTTP error and a silent fallback to the source scan."""
+    if code not in (401, 403):
+        return ""
+    if token.startswith("sntrys_"):
+        return ("\nThis is an organization token, which only has org:ci. Use a personal token "
+                "(User Settings > Personal Tokens) or a service account token with org:read.")
+    return ("\nThe token needs org:read on this organization. Create a personal token at "
+            "https://sentry.io/settings/account/api/auth-tokens/ with org:read.")
+
+
+def region_url(org: str, token: str, host: str = DEFAULT_HOST) -> str:
+    """The org's API host (us.sentry.io, de.sentry.io), from the documented
+    organization details `links.regionUrl`. Falls back to `host` on any error, so a
+    self-hosted install or an older API keeps working."""
+    req = urllib.request.Request(f"{host}/api/0/organizations/{org}/", headers={
+        "Authorization": f"Bearer {token}", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            doc = json.loads(resp.read().decode())
+    except (urllib.error.URLError, OSError, ValueError):
+        return host
+    url = ((doc or {}).get("links") or {}).get("regionUrl") if isinstance(doc, dict) else None
+    return url.rstrip("/") if isinstance(url, str) and url.startswith("http") else host
 
 
 def list_projects(org: str, token: str, *, host: str = DEFAULT_HOST) -> list[dict]:
@@ -143,9 +170,21 @@ def fetch_span_names(
     return _rows_to_span_names(data.get("data") or [])
 
 
+def _unwrap(rows: list) -> list[dict]:
+    """search_traces wraps each row: {"values": {"span.description": …, "count()": …},
+    "links": {…}}. Reading the wrapper as the row parsed to nothing."""
+    out = []
+    for r in rows:
+        if isinstance(r, dict) and isinstance(r.get("values"), dict):
+            r = r["values"]
+        if isinstance(r, dict):
+            out.append(r)
+    return out
+
+
 def _rows_to_span_names(rows: list[dict]) -> list[dict]:
     out: list[dict] = []
-    for r in rows:
+    for r in _unwrap(rows):
         name = r.get("span.description") or r.get("span.name") or r.get("description")
         if not name:
             continue
@@ -155,7 +194,7 @@ def _rows_to_span_names(rows: list[dict]) -> list[dict]:
 
 def _rows_to_span_ops(rows: list[dict]) -> list[dict]:
     out: list[dict] = []
-    for r in rows:
+    for r in _unwrap(rows):
         if "span.op" not in r:
             continue
         out.append({"op": r.get("span.op") or "",
@@ -164,31 +203,35 @@ def _rows_to_span_ops(rows: list[dict]) -> list[dict]:
 
 
 def from_mcp_search_events(path: Path) -> tuple[list[dict], list[dict]]:
-    """Convert Sentry MCP `search_events` results into (span_names, span_ops).
+    """Convert Sentry MCP `search_traces` results into (span_names, span_ops).
 
-    Accepts the aggregate JSON array the tool returns, or an object wrapping it
-    under `data` / `results`, or a list of several such results concatenated.
-    Run both queries and concatenate them into one file:
+    Accepts a bare array of rows, one tool result ({"results": [...]}, or `data`),
+    or a JSON array of several tool results. Run both queries and save them as
+    `[<names result>, <ops result>]`:
 
         # names — what the journey steps are matched against
-        search_events(organizationSlug='acme', dataset='spans',
-                      fields=['span.description','count()'],
+        search_traces(organizationSlug='acme', fields=['span.description','count()'],
                       sort='-count()', period='30d', limit=100)
 
         # ops — what the automatic-vs-custom classification is built on
-        search_events(organizationSlug='acme', dataset='spans',
-                      fields=['span.op','count()'],
+        search_traces(organizationSlug='acme', fields=['span.op','count()'],
                       sort='-count()', period='30d', limit=50)
     """
     doc = json.loads(path.read_text())
-    if isinstance(doc, list):
-        rows = doc
-    else:
-        rows = doc.get("data") or doc.get("results") or []
-        for key in ("span_names", "span_ops", "names", "ops"):
-            extra = doc.get(key)
-            if isinstance(extra, list):
-                rows = rows + extra
+    rows: list[dict] = []
+    for part in (doc if isinstance(doc, list) else [doc]):
+        if not isinstance(part, dict):
+            continue
+        if "data" in part or "results" in part or any(
+                k in part for k in ("span_names", "span_ops", "names", "ops")):
+            # One tool result (search_traces returns {"results": [...]}), or a wrapper.
+            rows += list(part.get("data") or part.get("results") or [])
+            for key in ("span_names", "span_ops", "names", "ops"):
+                extra = part.get(key)
+                if isinstance(extra, list):
+                    rows += extra
+        else:
+            rows.append(part)              # a bare row
     names, ops = _rows_to_span_names(rows), _rows_to_span_ops(rows)
     if not names and not ops:
         sys.exit(f"error: nothing parsed from {path}. Expected rows with "
@@ -236,10 +279,21 @@ def merge_scan_into_live(scan: dict, live: dict) -> dict:
         out["source_languages"] = scan["source_languages"]
     prov = dict(live.get("_provenance") or {})
     scan_prov = scan.get("_provenance") or {}
+    scan_src = scan_prov.get("source") or "static code scan"
+    # A token without MCP span names gives an attributes-only snapshot. Replacing the
+    # scan's span names with that empty list made every step read "not observed".
+    kept = []
+    for key in ("span_names", "attributes"):
+        if not live.get(key) and scan.get(key):
+            out[key] = scan[key]
+            prov[key] = scan_src
+            kept.append(key.replace("_", " "))
     if scan_prov:
-        prov["sdk"] = scan_prov.get("source") or "static code scan"
+        prov["sdk"] = scan_src
         prov["source_languages"] = scan_prov.get("source_languages")
-        prov["merged"] = "scan (sdk + languages) + live Sentry (spans + attributes)"
+    from_live = [k.replace("_", " ") for k in ("span_names", "attributes") if live.get(k)]
+    prov["merged"] = ("scan (sdk + languages" + "".join(f" + {k}" for k in kept)
+                      + ") + live Sentry (" + (", ".join(from_live) or "nothing") + ")")
     out["_provenance"] = prov
     return out
 
@@ -248,8 +302,9 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Snapshot a Sentry org into observed.json.")
     p.add_argument("--org", required=True)
     p.add_argument("--token", help="Auth token with org:read. Or set SENTRY_AUTH_TOKEN.")
-    p.add_argument("--host", default=DEFAULT_HOST,
-                   help="Region URL, e.g. https://us.sentry.io or https://de.sentry.io")
+    p.add_argument("--host", default=None,
+                   help="API host. Default: the org's region (looked up), from SENTRY_URL "
+                        "or https://sentry.io. E.g. https://de.sentry.io, or self-hosted.")
     p.add_argument("--stats-period", default="30d",
                    help="Plan-gated: Developer 7d, Team 14d, Business 30d.")
     p.add_argument("--traces-sample-rate", type=float,
@@ -263,26 +318,32 @@ def main(argv: list[str] | None = None) -> int:
                    help="Scope to a project (repeatable). Slugs are resolved to ids.")
     p.add_argument("--list-projects", action="store_true",
                    help="Print the org's projects and exit. Use this to choose a scope.")
-    p.add_argument("--out", type=Path, help="Required unless --list-projects.")
+    p.add_argument("--out", type=Path, help="Write the snapshot here.")
+    p.add_argument("--merge-into", type=Path, metavar="OBSERVED_JSON",
+                   help="Merge the snapshot into this scan output (ce-work/observed.json) "
+                        "in place, keeping the scan's data where Sentry has none.")
     args = p.parse_args(argv)
 
     import os
     token = args.token or os.environ.get("SENTRY_AUTH_TOKEN")
-    if not token:
-        print("error: pass --token or set SENTRY_AUTH_TOKEN", file=sys.stderr)
+    if not token and not (args.from_mcp and not args.list_projects):
+        print("error: pass --token or set SENTRY_AUTH_TOKEN (org:read), "
+              "or use --from-mcp alone", file=sys.stderr)
         return 1
+    if token and args.host is None:
+        args.host = region_url(args.org, token, (os.environ.get("SENTRY_URL") or DEFAULT_HOST).rstrip("/"))
 
     if args.list_projects:
         for pr in list_projects(args.org, token, host=args.host):
             print(f"{pr['id']}\t{pr['slug']}\t{pr.get('platform') or ''}")
         return 0
 
-    if not args.out:
-        print("error: --out is required", file=sys.stderr)
+    if not args.out and not args.merge_into:
+        print("error: pass --out or --merge-into", file=sys.stderr)
         return 1
 
     project_ids: list[str] = []
-    if args.project:
+    if args.project and token:
         known = {pr["slug"]: pr["id"] for pr in list_projects(args.org, token, host=args.host)}
         for want in args.project:
             if want.isdigit():
@@ -297,12 +358,15 @@ def main(argv: list[str] | None = None) -> int:
     attributes = fetch_attributes(
         args.org, token, host=args.host, stats_period=args.stats_period,
         substring=args.substring, project_ids=project_ids,
-    )
+    ) if token else []
+    if not token:
+        print("note: no token, so attributes come from the source scan; span names from MCP.",
+              file=sys.stderr)
 
     span_ops: list[dict] = []
     if args.from_mcp:
         span_names, span_ops = from_mcp_search_events(args.from_mcp)
-    elif args.unsafe_span_query:
+    elif args.unsafe_span_query and token:
         span_names = fetch_span_names(
             args.org, token, host=args.host, stats_period=args.stats_period)
     else:
@@ -321,11 +385,23 @@ def main(argv: list[str] | None = None) -> int:
         stats_period=args.stats_period,
         traces_sample_rate=args.traces_sample_rate,
     )
-    args.out.write_text(json.dumps(doc, indent=2) + "\n")
+    if not token:
+        doc["_provenance"]["attributes"] = "none (no token)"
     user = sum(1 for a in attributes
                if (a.get("attributeSource") or {}).get("source_type") == "user")
-    print(f"wrote {args.out}: {len(attributes)} attributes ({user} customer-defined), "
-          f"{len(span_names)} span names", file=sys.stderr)
+    summary = (f"{len(attributes)} attributes ({user} customer-defined), "
+               f"{len(span_names)} span names")
+    if args.out:
+        args.out.write_text(json.dumps(doc, indent=2) + "\n")
+        print(f"wrote {args.out}: {summary}", file=sys.stderr)
+    if args.merge_into:
+        try:
+            scan = json.loads(args.merge_into.read_text())
+        except (OSError, ValueError) as exc:
+            print(f"error: cannot read {args.merge_into}: {exc}", file=sys.stderr)
+            return 1
+        args.merge_into.write_text(json.dumps(merge_scan_into_live(scan, doc), indent=2) + "\n")
+        print(f"merged into {args.merge_into}: {summary}", file=sys.stderr)
     return 0
 
 

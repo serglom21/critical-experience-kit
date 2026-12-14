@@ -27,7 +27,8 @@ def ce(*args: str, cwd: Path | None = None, env: dict | None = None,
     e = dict(os.environ)
     # A developer's real proxy token or model key must never make a test call a model:
     # `ce discover` picks the LLM explorer automatically when one is set.
-    for k in ("CE_PROXY_URL", "CE_PROXY_TOKEN", "OPENROUTER_API_KEY"):
+    for k in ("CE_PROXY_URL", "CE_PROXY_TOKEN", "OPENROUTER_API_KEY",
+              "SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT", "SENTRY_URL"):
         e.pop(k, None)
     if env:
         e.update(env)
@@ -450,7 +451,22 @@ class TestDiscover(unittest.TestCase):
             r = ce("discover", "--sentry", cwd=service, env=env)
             self.assertEqual(r.returncode, 0, r.stderr[-1500:])
             self.assertTrue((service / "ce-work" / "SENTRY-MCP.md").exists())
-            self.assertIn("mcp_auth", (service / "ce-work" / "SENTRY-MCP.md").read_text())
+            self.assertIn("search_traces", (service / "ce-work" / "SENTRY-MCP.md").read_text())
+
+    def test_sentry_mcp_file_without_a_token_adds_span_names(self):
+        """With only the Sentry MCP (no API token), discover ignored a saved
+        mcp-spans.json and kept the scan alone."""
+        with tempfile.TemporaryDirectory() as d:
+            service = Path(d)
+            self._checkout_service(service)
+            (service / "ce-work").mkdir()
+            (service / "ce-work" / "mcp-spans.json").write_text(json.dumps(
+                [{"results": [{"values": {"span.description": "POST /api/checkout", "count()": 7}}]}]))
+            r = ce("discover", "--sentry", cwd=service, env={"SENTRY_ORG": "acme"})
+            self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+            obs = json.loads((service / "ce-work" / "observed.json").read_text())
+            self.assertIn("POST /api/checkout", [s["name"] for s in obs["span_names"]])
+            self.assertIn("merged", obs["_provenance"])
 
 
 class TestLocalWorkdir(unittest.TestCase):
