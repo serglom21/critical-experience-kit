@@ -53,36 +53,48 @@ Implement Sentry instrumentation only from `.agents/journeys/<id>-SPEC.md`.
 - If a required span has no clear location in this repo, stop and ask.
 """
 
-MCP_PROMPT = """# Fetch live Sentry data for `ce`
+MCP_PROMPT = """# Read Sentry data with the Sentry MCP
 
-`ce` cannot speak MCP itself — MCP lives in Cursor. Authenticate the Sentry
-MCP server, then save the tool results as JSON for `ce snapshot --from-mcp`.
+This is a task for your coding agent. It reads what Sentry received for this
+service and saves it for `ce`. No Sentry auth token is needed.
 
-1. Authenticate the Sentry MCP (the `mcp_auth` tool on the Sentry server).
-2. Call `search_events` with dataset `spans`, fields
-   `['span.description', 'count()']`, sort `-count()`, stats period `30d`.
-   Save the JSON to `ce-work/mcp-spans.json`.
-3. Prefer a second `search_events` with fields `['span.op', 'count()']` in the
-   same file (or a sibling `ce-work/mcp-ops.json` merged in).
-4. Optional, for a real waterfall on `ce review`: fetch one example trace
-   (MCP `get_trace` / equivalent) and save the spans as
-   `ce-work/mcp-trace.json` (`{ "spans": [ { "span_id", "parent_span_id",
-   "name" or "description", "op", "data" } ] }`). Without this file, the
-   review page sketches structure from span names or from source routes —
-   it never invents latency.
-5. Then, with an org slug and `SENTRY_AUTH_TOKEN` (org:read) for the
-   **documented** attributes API:
+## Connect the Sentry MCP
+
+- Cursor: Settings > Cursor Settings > MCP, add `https://mcp.sentry.dev/mcp`.
+- Claude Code: `claude mcp add --transport http sentry https://mcp.sentry.dev/mcp`
+- Other clients: https://docs.sentry.io/product/sentry-mcp/
+
+Sign in to Sentry when the client asks.
+
+## Task for the agent
+
+Organization: `__ORG__`. __PROJECT_LINE__ Use `period: "30d"` for every call.
+
+1. `search_traces` with `fields: ["span.description", "count()"]`,
+   `sort: "-count()"`, `limit: 100`.
+2. `search_traces` with `fields: ["span.op", "count()"]`, `sort: "-count()"`,
+   `limit: 50`.
+3. `search_attributes` with `dataset: "spans"`, `limit: 100` and no query.
+4. `search_attributes` with `dataset: "spans"` once per term below, as `query`.
+   A listing returns at most 100 attributes, so these searches find the ones
+   added for each journey.
+__TERMS__
+5. Write every tool result, unchanged, as one JSON array to
+   `__WORK__/mcp-spans.json`: `[<result 1>, <result 2>, ...]`.
+6. Run:
 
 ```bash
-export SENTRY_AUTH_TOKEN=...
-ce snapshot --org YOUR_ORG --from-mcp ce-work/mcp-spans.json --out ce-work/observed.json
-ce report
+ce snapshot --org __ORG____PROJECT_FLAG__ --from-mcp __WORK__/mcp-spans.json --merge-into __WORK__/observed.json
 ```
 
-Do not use undocumented span query endpoints. Span names come from MCP;
-attribute presence comes from `trace-items/attributes/` (`source_type`
-sentry vs user).
+`ce discover` also picks up `__WORK__/mcp-spans.json` on its next run.
 """
+
+# Words too generic to find a journey's attributes.
+_TERM_STOP = {"a", "an", "and", "the", "to", "of", "for", "in", "on", "with", "by", "via",
+              "create", "update", "delete", "get", "set", "new", "edit", "manage", "flow",
+              "user", "users", "account", "page", "view", "list", "run", "send", "add",
+              "change", "sign", "up", "out", "into"}
 
 
 def _skill_src() -> Path | None:
@@ -308,11 +320,48 @@ def _explore_md(work: Path, ids: list[str]) -> None:
     print(f"wrote {work / 'EXPLORE.md'}", file=sys.stderr)
 
 
-def write_mcp_prompt(work: Path) -> None:
+def journey_terms(work: Path, limit: int = 12) -> list[str]:
+    """Search terms for `search_attributes`, from the proposed journey ids. Without
+    them the agent had only a 100-attribute listing, which can miss the attributes a
+    customer added (one demo org has 613)."""
+    try:
+        import yaml  # noqa: WPS433
+        doc = yaml.safe_load((work / "journeys.yaml").read_text()) or {}
+    except Exception:  # noqa: BLE001 - no journeys yet is fine
+        return []
+    terms: list[str] = []
+    for j in doc.get("journeys") or []:
+        if not isinstance(j, dict) or j.get("excluded"):
+            continue
+        for w in str(j.get("id") or "").lower().split("_"):
+            if len(w) > 2 and w not in _TERM_STOP and w not in terms:
+                terms.append(w)
+    return terms[:limit]
+
+
+def _shown(path: Path) -> str:
+    """ce-work, not /home/…/ce-work, when it is under the current folder."""
+    try:
+        return str(path.resolve().relative_to(Path.cwd().resolve()))
+    except ValueError:
+        return str(path)
+
+
+def write_mcp_prompt(work: Path, org: str | None = None, project: str | None = None) -> Path:
     work.mkdir(parents=True, exist_ok=True)
-    (work / "SENTRY-MCP.md").write_text(MCP_PROMPT)
-    print(f"wrote {work / 'SENTRY-MCP.md'} — authenticate Sentry MCP, then snapshot",
-          file=sys.stderr)
+    terms = journey_terms(work)
+    text = (MCP_PROMPT
+            .replace("__ORG__", org or "YOUR_ORG")
+            .replace("__PROJECT_LINE__",
+                     f"Project: `{project}` (pass `projectSlug`)." if project
+                     else "Add `projectSlug` to limit the calls to this service's project.")
+            .replace("__PROJECT_FLAG__", f" --project {project}" if project else "")
+            .replace("__TERMS__", "\n".join(f"   - `{t}`" for t in terms) if terms
+                     else "   - one word from each journey you are instrumenting, e.g. `checkout`")
+            .replace("__WORK__", _shown(work)))
+    out = work / "SENTRY-MCP.md"
+    out.write_text(text)
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -45,13 +45,13 @@ If `ce` is not found, the virtual environment is not active in this shell: run t
 
 ```bash
 # Your own agent reads the code (nothing leaves the machine):
-ce discover --explorer task --no-sentry
+ce discover --explorer task
 #   give ce-work/discovery-task.md to your coding agent; it writes ce-work/discovery.json
-ce discover --explorer ingest --discovery ce-work/discovery.json --no-sentry
+ce discover --explorer ingest --discovery ce-work/discovery.json
 
 # Or, with a proxy token from your SE:
 export CE_PROXY_TOKEN=cep_...
-ce discover --no-sentry
+ce discover
 ```
 
 This writes `ce-work/` (gitignored). Read `ce-work/discovery-report.md` first: it says
@@ -59,19 +59,31 @@ which journeys were kept, which were dropped and why. Plain `ce discover` prints
 method it picked: the proxy when a token is set, otherwise name-based rules for JS/TS and
 Python, otherwise task mode.
 
-Without `--no-sentry`, on a TTY it asks whether to fetch **live** telemetry from Sentry:
+### Connect Sentry (optional)
 
-- **Token present** (`SENTRY_AUTH_TOKEN`) plus `--org`: documented attributes
-  API, plus span names from `--from-mcp` if you saved MCP JSON.
-- **No token:** it writes `ce-work/SENTRY-MCP.md`. In Cursor, authenticate the
-  Sentry MCP (`mcp_auth`), run `search_events` (dataset `spans`), save the JSON
-  to `ce-work/mcp-spans.json`, then:
+If the service already sends data to Sentry, connect it so `ce` compares the journeys
+with what Sentry received in the last 30 days, not only with the code.
+
+With the Sentry MCP in your coding agent (no token needed). Connect it first:
+Cursor > Settings > MCP, or `claude mcp add --transport http sentry https://mcp.sentry.dev/mcp`.
 
 ```bash
-ce snapshot --org YOUR_ORG --from-mcp ce-work/mcp-spans.json --out ce-work/observed.json
+export SENTRY_ORG=your-org
+export SENTRY_PROJECT=backend         # optional
+ce discover                           # writes ce-work/SENTRY-MCP.md
 ```
 
-Never uses undocumented span query endpoints.
+Give `ce-work/SENTRY-MCP.md` to your agent. It reads span names and attributes through
+the MCP, saves them to `ce-work/mcp-spans.json`, and runs the `ce snapshot … --merge-into`
+command that adds them to `ce-work/`.
+
+Or with an auth token, which needs no agent step but reads attributes only:
+`export SENTRY_AUTH_TOKEN=sntryu_...` (User Settings > Personal Tokens, scope `org:read`)
+before `ce discover`. Organization tokens (`sntrys_...`) only have `org:ci` and do not work.
+
+With `SENTRY_ORG` set, `ce discover` uses Sentry without asking (`--no-sentry` skips it).
+Requests to Sentry are read-only and the token is never written to disk. Full steps:
+https://ce-docs.sentry.dev/discovery#connect-sentry
 
 ## 2. Review journeys
 

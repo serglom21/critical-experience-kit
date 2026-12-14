@@ -38,10 +38,13 @@ Run from the service root. Working files go to `ce-work/`; add it to `.gitignore
 
 ```bash
 export CE_PROXY_TOKEN=cep_...            # from your SE
-ce discover --no-sentry
+export SENTRY_ORG=your-org               # optional: compare with what Sentry received
+ce discover
 ```
 
 With a proxy token set, an LLM reads the code through the hosted proxy, and each file and line it cites is checked. This works in any language, takes 2–15 minutes, and usually costs under $1 in model usage. The first line of output shows which method `ce` used.
+
+If the service already sends data to Sentry, set `SENTRY_ORG`. `ce discover` then writes `ce-work/SENTRY-MCP.md`, a short task for your coding agent: with the Sentry MCP connected, the agent reads what Sentry received and adds it to `ce-work/`. A Sentry auth token works too, without the agent step. See [Connect Sentry](/discovery#connect-sentry). Without `SENTRY_ORG`, `ce discover` asks on a terminal; answer `n`, or pass `--no-sentry`, for a service with no Sentry data yet.
 
 If only the customer's own model may read the code, run `ce discover --explorer task`. It writes instructions for their coding agent, and `ce` checks the result. Nothing is sent by `ce` in this mode. See [Discovery](/discovery) for details.
 

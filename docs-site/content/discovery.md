@@ -1,6 +1,6 @@
 ---
 title: Discovery
-description: How ce finds journeys in a codebase in any language — discovery options, the hosted proxy, task mode, what is sent where, and measured results.
+description: How ce finds journeys in a codebase in any language — discovery options, the hosted proxy, task mode, connecting Sentry, what is sent where, and measured results.
 order: 2
 ---
 
@@ -28,7 +28,7 @@ The proxy holds the model key; each person has their own token. `ce` uses the pr
 
 ```bash
 export CE_PROXY_TOKEN=cep_...
-ce discover --no-sentry
+ce discover
 ```
 
 The first line of output ends with `via the ce proxy`. When a proxy token is set, `OPENROUTER_API_KEY` is not sent. To use a different proxy, set `CE_PROXY_URL`.
@@ -50,10 +50,79 @@ ce discover --explorer task
 This writes `ce-work/discovery-task.md`, with instructions and an evidence brief for the repo. Give it to the coding agent (for example `@ce-work/discovery-task.md` in Cursor). The agent writes `ce-work/discovery.json`. Then:
 
 ```bash
-ce discover --explorer ingest --discovery ce-work/discovery.json --no-sentry
+ce discover --explorer ingest --discovery ce-work/discovery.json
 ```
 
 The result is checked the same way as the hosted model's. Unlike the hosted run, the agent's work can't be returned for another pass, so gaps are listed in the report. The file format is in [For agents](/for-agents).
+
+## Connect Sentry
+
+Connecting Sentry is optional. It does not change which journeys are found. It changes what `ce review` shows under "today" and what `ce report` treats as already in place: with Sentry connected, both use what Sentry received in the last 30 days; without it, they use a scan of the code. The scan shows what the code calls, not what arrives, so connect Sentry when the service already sends data. Skip it for a service with no Sentry data yet.
+
+There are two ways to connect. Either is enough.
+
+| | Sentry MCP | Auth token |
+|---|---|---|
+| Setup | Connect the Sentry MCP in your coding agent | Create a personal token with `org:read` |
+| Reads | Span names, span operations, attributes | Attributes |
+| Runs | Your coding agent runs a short task, then one `ce` command | Automatically in `ce discover` |
+
+Use the MCP when the customer already uses a coding agent: there is no token to create or store, and it is the only way to get span names, since the Sentry API has no documented endpoint for them. Add the token for attributes without the agent step. With both, attributes come from the API and span names from the MCP. Whatever is missing comes from the code scan, and the review page says where its data came from.
+
+### Sentry MCP
+
+1. Connect the Sentry MCP in your coding agent and sign in when asked:
+   - Cursor: **Settings > Cursor Settings > MCP**, add `https://mcp.sentry.dev/mcp`.
+   - Claude Code: `claude mcp add --transport http sentry https://mcp.sentry.dev/mcp`
+   - Other clients: [Sentry MCP setup](https://docs.sentry.io/product/sentry-mcp/).
+2. Set the organization, and optionally the project, then run discovery:
+
+```bash
+export SENTRY_ORG=acme
+export SENTRY_PROJECT=backend          # optional: one project
+ce discover
+```
+
+3. `ce discover` writes `ce-work/SENTRY-MCP.md` and prints `sentry: give ce-work/SENTRY-MCP.md to your coding agent`. Give it to the agent (`@ce-work/SENTRY-MCP.md` in Cursor). The agent runs `search_traces` for span names and operations, and `search_attributes` for attributes, including one search per journey term, since a listing returns at most 100 attributes. It saves the results to `ce-work/mcp-spans.json` and runs:
+
+```bash
+ce snapshot --org acme --project backend --from-mcp ce-work/mcp-spans.json --merge-into ce-work/observed.json
+```
+
+This adds the Sentry data to `ce-work/` without re-running discovery. Then run `ce review`. Later `ce discover` runs pick up `ce-work/mcp-spans.json` on their own.
+
+### Auth token
+
+1. In Sentry, open **User Settings > Personal Tokens** ([sentry.io/settings/account/api/auth-tokens](https://sentry.io/settings/account/api/auth-tokens/)) and create a token with the `org:read` scope. A service account token with `org:read` also works.
+2. Set it alongside the organization, then run discovery:
+
+```bash
+export SENTRY_AUTH_TOKEN=sntryu_...
+export SENTRY_ORG=acme
+ce discover
+```
+
+The output includes `sentry: reading acme via SENTRY_AUTH_TOKEN`. Span names still come from the code scan unless you also follow the MCP steps.
+
+Organization tokens (`sntrys_...`, from Organization Settings) do not work: they only have the `org:ci` scope. The org's region (US or EU) is found automatically. For self-hosted Sentry, set `SENTRY_URL` to its address.
+
+### When it runs
+
+With `SENTRY_ORG` set, `ce discover` uses Sentry without asking; `--no-sentry` skips it. Without it, `ce discover` asks on a terminal and skips in scripts and agents.
+
+### Errors
+
+| Message | Fix |
+|---|---|
+| `HTTP 403` … `This is an organization token` | Create a personal token with `org:read`, or use the MCP. |
+| `HTTP 401` or `403` … `needs org:read` | The token is wrong, expired, or lacks `org:read` for this org. |
+| `sentry: no org` | Set `SENTRY_ORG` or pass `--org`. |
+| `no project '…' in acme` | Check `SENTRY_PROJECT`; the message lists the org's projects. |
+| `nothing parsed from ce-work/mcp-spans.json` | The file must hold the MCP tool results unchanged, as one JSON array. |
+
+If reading Sentry fails, discovery continues with the code scan.
+
+All requests to Sentry are read-only. With the token, `ce` calls Sentry directly and the data stays on this machine. With the MCP, the span names and attribute keys pass through your coding agent and its model, as any MCP result does. Neither route sends Sentry data to the `ce` proxy.
 
 ## How it works
 
@@ -73,7 +142,7 @@ E2E folders: `e2e`, `e2e-tests`, `end-to-end`, `playwright`, `cypress`, `integra
 | `ce discover --explorer openrouter` | Code excerpts the model reads (usually tens of files), through the proxy to OpenRouter and the model provider. The proxy logs user, model, token counts and timing, not content. |
 | `ce discover --explorer task` / `ingest` | None by `ce` |
 | `ce discover --explorer heuristic` | None |
-| `ce discover --sentry`, `ce snapshot` | Sentry API, with `SENTRY_AUTH_TOKEN` (not written to disk) |
+| `ce discover` with Sentry connected, `ce snapshot` | Read-only requests to the Sentry API with `SENTRY_AUTH_TOKEN` (not written to disk). The MCP route runs in your coding agent, not in `ce`. |
 | `ce review` | localhost only |
 | `ce report`, `ce local` | None (`ce local` uses a localhost collector) |
 
