@@ -76,25 +76,26 @@ Never uses undocumented span query endpoints.
 ## 2. Review journeys
 
 ```bash
-ce review
+ce review            # a local page (127.0.0.1)
+ce review --agent    # or: your coding agent asks you in chat
 ```
 
-Opens a local page (stdlib server on 127.0.0.1). Keep 2–3 flows, set impact
-(`critical` = we would page / `important` = same day / `normal` = visible, not
-a pager), Save. Each card is Keep/Impact plus a Today / After this spec sketch
-(structure, not latency). Illustrated errors are labelled; they are not
-recorded incidents. With no Sentry org, “today” is sketched from routes. With
-a saved `ce-work/mcp-trace.json`, “today” uses that tree. Names like `web`
-default to drop. The page does **not** patch your app. The tool will **not**
-set impact for you.
+The page lists every candidate, each starting on **Skip**. Rate up to 3:
+**critical** (we'd page someone), **important** (fix the same day) or **normal**
+(visible, not a page). Click a journey to see its steps and what the spec will ask for;
+untick a step to leave it out. The page does **not** change your app.
 
-If you already edited `ce-work/journeys.yaml` by hand:
+With `--agent`, `ce` writes `ce-work/REVIEW-TASK.md`. Give it to your coding agent
+(`@ce-work/REVIEW-TASK.md` in Cursor). It walks you through the candidates, asks which
+ones matter, reads your choices back, and saves only your answers.
+
+Either way, the tool will **not** set impact for you, and `ce report` refuses to run
+until this step exists (`.reviewed`). If you already edited `ce-work/journeys.yaml` by
+hand:
 
 ```bash
 ce review --stamp
 ```
-
-`ce report` refuses to run until this step exists (`.reviewed`).
 
 ## 3. Generate the spec
 

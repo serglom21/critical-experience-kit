@@ -27,7 +27,8 @@ ce review                                         # a HUMAN must do this step
 ce report
 ```
 
-- **Never set `business_impact`**, and never run `ce review --stamp` on the user's behalf unless they tell you they reviewed the journeys. The impact rating is a business decision. `ce report` refuses to run without it by design.
+- **Never set `business_impact` yourself**, and never run `ce review --stamp` on the user's behalf unless they tell you they reviewed the journeys. The impact rating is a business decision. `ce report` refuses to run without it by design.
+- **You may run the review as a conversation:** `ce review --agent` writes `ce-work/REVIEW-TASK.md`. Follow it: show the candidates, ask the person which they'd page someone for and at what level, read the list back, and save only their explicit answers with `ce review --apply`. If they say "you decide", explain that the tool needs their call.
 - **Never edit application source** while running `ce`. Its outputs are `ce-work/` (gitignored) and `.agents/journeys/` (committed).
 - If the user has no proxy token or model key, run `ce discover --explorer task` and act as the explorer (role 2): you read the code yourself. Then run `ce discover --explorer ingest --discovery ce-work/discovery.json`.
 - Install with `pip install git+https://github.com/serglom21/critical-experience-kit`, in a virtual environment.

@@ -52,11 +52,15 @@ If the customer's policy allows only their own model, run `ce discover --explore
 ce review
 ```
 
-This opens a local page (127.0.0.1 only). **Keep 2–3 journeys** and rate each one:
+This opens a local page (127.0.0.1 only) listing every candidate, each starting on **Skip**. Rate **up to 3**:
 
-- `critical`: we would page someone if it broke
-- `important`: fix it the same day
-- `normal`: visible, but not worth a page
+- **Critical**: we'd page someone if it broke
+- **Important**: fix it the same day
+- **Normal**: visible, but not worth a page
+
+Click a journey to see its steps, what the spec will ask for, and how it looks in Sentry today. You can untick a step to leave it out. With a row focused, the keys `s`, `n`, `i` and `c` set the rating.
+
+**Prefer to talk it through?** Run `ce review --agent`. It writes `ce-work/REVIEW-TASK.md`; give that to your coding agent (`@ce-work/REVIEW-TASK.md` in Cursor). The agent walks you through the candidates in chat, asks which ones matter, and saves only your answers.
 
 Nothing in the code says which flows earn money, so `ce` never sets the rating itself, and `ce report` will not run until this step is done. If you edited `ce-work/journeys.yaml` by hand, run `ce review --stamp` instead.
 
