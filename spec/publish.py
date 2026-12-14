@@ -276,6 +276,13 @@ def _copy_specs(work: Path, repo: Path) -> list[str]:
         ids.append(p.name[: -len("-SPEC.md")])
         print(f"wrote {dest / p.name}", file=sys.stderr)
     # Never copy WHY.md — Warden and the agent must not implement from it.
+    stale = sorted(q.name for q in dest.glob("*-SPEC.md")
+                   if q.name[: -len("-SPEC.md")] not in ids)
+    if stale:
+        # Tracked files in the customer's repo: say so, never delete them for the user.
+        print(f"warning: {len(stale)} spec(s) in {dest} are not from this review and "
+              f"will still be read by agents and Warden: {', '.join(stale)}. "
+              "Delete the ones for journeys you dropped.", file=sys.stderr)
     return ids
 
 

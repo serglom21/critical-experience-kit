@@ -326,6 +326,22 @@ class TestDiscover(unittest.TestCase):
         r = ce("review", "--apply", str(payload), "--work", "ce-work", cwd=service)
         self.assertEqual(r.returncode, 0, r.stderr[-1500:])
 
+    def test_report_does_not_publish_specs_left_by_an_earlier_run(self):
+        """supabase/auth: 3 journeys kept, 11 specs published. ce-work/specs/ kept every
+        spec from an earlier report, and publish copied them all to .agents/journeys/."""
+        with tempfile.TemporaryDirectory() as d:
+            service = Path(d)
+            self._checkout_service(service)
+            self.assertEqual(ce("discover", "--no-sentry", cwd=service).returncode, 0)
+            stale = service / "ce-work" / "specs"
+            stale.mkdir(parents=True, exist_ok=True)
+            (stale / "dropped_journey-SPEC.md").write_text("# from an earlier run")
+            self._apply_keep_first(service)
+            r = ce("report", "--include-absent", cwd=service)
+            self.assertIn(r.returncode, (0, 2), r.stderr[-1500:])
+            self.assertFalse((service / ".agents" / "journeys" / "dropped_journey-SPEC.md").exists())
+            self.assertFalse((stale / "dropped_journey-SPEC.md").exists())
+
     def test_writes_only_under_ce_work(self):
         with tempfile.TemporaryDirectory() as d:
             service = Path(d)

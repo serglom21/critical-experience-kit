@@ -33,7 +33,7 @@ Run `ce <command> --help` for every flag. Commands write to `ce-work/` in the cu
 | `ce snapshot --org ORG [--project P]` | Reads existing telemetry from Sentry. Needs `SENTRY_AUTH_TOKEN`, or `--from-mcp` with saved Sentry MCP output. |
 | `ce gap --resolved … --observed …` | Checks journeys against the [gap rules](#gap-rules) |
 | `ce profile --observed …` | Splits automatic from custom instrumentation |
-| `ce spec --resolved … --gap … --out-dir specs [--sdk auto\|javascript\|python]` | Writes specs |
+| `ce spec --resolved … --gap … --out-dir specs [--sdk auto\|javascript\|python\|go]` | Writes specs |
 | `ce diff --baseline before.json --current after.json` | Before and after comparison. Regressions are listed first. |
 | `ce grade --rubric <id>-RUBRIC.json --repo .` | Static check of an implementation (JS/TS) |
 | `ce registry --resolved … --out-dir registry` | OpenTelemetry semantic-convention registry |
@@ -60,7 +60,7 @@ Run `ce <command> --help` for every flag. Commands write to `ce-work/` in the cu
 | §2 | Span contract: what exists today and what to add |
 | §3 | Attribute contract: identity, value, outcome and failure reason, per span |
 | §4 | **Requirements**: numbered, one per failed check. The only thing to implement. |
-| §5 | Sentry SDK APIs to use (JavaScript/TypeScript and Python) |
+| §5 | Sentry SDK APIs to use (JavaScript/TypeScript, Python, Go), plus SDK setup when none is installed |
 | §6 | APIs not to use: removed or deprecated |
 | §7 | Acceptance criteria, with Trace Explorer queries to verify the result |
 | §8 | Out of scope |

@@ -73,6 +73,30 @@ DEPRECATED_TABLE_PY = [
     ("sentry_sdk.configure_scope", "get_current_scope() / new_scope()"),
 ]
 
+# Go has no removed tracing API to warn about; these are the mistakes an agent trained on
+# the JS and Python SDKs makes in Go, plus the retired client.
+DEPRECATED_TABLE_GO = [
+    ("github.com/getsentry/raven-go", "github.com/getsentry/sentry-go — raven-go is the retired client"),
+    ("span.setAttribute(...) / span.set_data(...)",
+     "span.SetData(key, value) — those are the JavaScript and Python SDKs"),
+    ("span.SetTag(...) for journey attributes", "span.SetData(key, value) — tags are not custom span attributes"),
+    ("starting a span from context.Background() inside a request",
+     "sentry.StartSpan(ctx, …) with the request's ctx — a span on a fresh context is not "
+     "part of the journey's transaction"),
+]
+
+SDK_LABEL = {"javascript": "`@sentry/*` v10", "python": "`sentry-sdk` 2.x", "go": "`sentry-go`"}
+KNOWN_SDKS = ("javascript", "python", "go")
+
+
+def sdk_absent(observed: dict | None) -> bool:
+    """State B: a static scan found no Sentry SDK at all. Telemetry-derived observed
+    documents have no `sdk` block and imply an SDK, so they are never State B."""
+    if not observed or "sdk" not in observed:
+        return False
+    return not (observed.get("sdk") or {}).get("any_sdk_present", True)
+
+
 # Back-compat alias used by tests that imported the old name.
 DEPRECATED_TABLE = DEPRECATED_TABLE_JS
 
@@ -108,19 +132,23 @@ def detect_sdks(observed: dict | None, explicit: list[str] | None) -> list[str]:
         if not observed:
             return ["javascript"]
         sdk = observed.get("sdk") or {}
-        found = [k for k in ("javascript", "python")
+        found = [k for k in KNOWN_SDKS
                  if (sdk.get(k) or {}).get("imported")
                  or (sdk.get(k) or {}).get("initialised")]
         if found:
             return found
-        langs = [s for s in (observed.get("source_languages") or [])
-                 if s in ("javascript", "python")]
+        counts = {k: v for k, v in (observed.get("source_language_files") or {}).items()
+                  if k in KNOWN_SDKS}
+        if counts:
+            # The dominant language only: supabase/auth is Go with a few JS helpers.
+            return [max(counts, key=counts.get)]
+        langs = [s for s in (observed.get("source_languages") or []) if s in KNOWN_SDKS]
         return langs or ["javascript"]
     out = []
     for s in wanted:
         if s == "auto":
             continue
-        if s not in ("javascript", "python"):
+        if s not in KNOWN_SDKS:
             continue
         if s not in out:
             out.append(s)
@@ -416,12 +444,20 @@ def build_requirements(rj: dict, gj: dict, observed: dict | None = None) -> list
 
     # Always last, always present. Both are negative checks — "must not" rules that
     # no amount of correct instrumentation can satisfy, only violate.
-    init = ("Existing `Sentry.init()` options, sampling rates, and unrelated "
-            "instrumentation MUST NOT be modified.")
-    if "log" in kinds:
-        init += (" Exception: JS `enableLogs: true` is required when this spec asks "
-                 "for structured logs — do not change `tracesSampleRate`.")
-    add(init, "-", check={"kind": "no_deprecated_api", "impact": "important"})
+    if sdk_absent(observed):
+        # State B. "Do not modify the existing Sentry.init()" was the only setup line, in a
+        # repo with no Sentry.init() — the agent had no instruction to install the SDK.
+        add("The Sentry SDK MUST be installed and initialised once at process start, with "
+            "tracing enabled, exactly as in §5 *Setup*. Read the DSN from the `SENTRY_DSN` "
+            "environment variable; never hard-code it. Do not use any API listed in §6.",
+            "-", check={"kind": "no_deprecated_api", "impact": "important"})
+    else:
+        init = ("Existing `Sentry.init()` options, sampling rates, and unrelated "
+                "instrumentation MUST NOT be modified.")
+        if "log" in kinds:
+            init += (" Exception: JS `enableLogs: true` is required when this spec asks "
+                     "for structured logs — do not change `tracesSampleRate`.")
+        add(init, "-", check={"kind": "no_deprecated_api", "impact": "important"})
     pii_where = "span name, `op`, or attribute"
     if "log" in kinds or "metric" in kinds:
         pii_where = ("span name, `op`, attribute, log body, log attribute, "
@@ -538,7 +574,7 @@ def build_acceptance(rj: dict, gj: dict) -> list[dict]:
 
 
 def _append_api(L: list[str], sdks: list[str], steps: list[dict],
-                companions: list[dict] | None = None) -> None:
+                companions: list[dict] | None = None, setup: bool = False) -> None:
     """§5 and §6, parameterised by SDK family. JS-only was the biggest blocker
     to using a generated spec outside a JS shop (setAttribute vs set_data).
 
@@ -548,6 +584,9 @@ def _append_api(L: list[str], sdks: list[str], steps: list[dict],
     A = L.append
     surfaces = {s.get("surface") for s in steps if s.get("surface")}
     both = len(sdks) > 1
+
+    if setup:
+        _append_setup(A, sdks)
 
     if "javascript" in sdks:
         if both:
@@ -651,6 +690,9 @@ def _append_api(L: list[str], sdks: list[str], steps: list[dict],
             A(")")
             A("```\n")
 
+    if "go" in sdks:
+        _append_go(A, both)
+
     kinds = {c["kind"] for c in (companions or [])}
     if "error" in kinds or "log" in kinds or "metric" in kinds:
         A("### Companion signals\n")
@@ -715,6 +757,20 @@ def _append_api(L: list[str], sdks: list[str], steps: list[dict],
             A(")")
             A("```\n")
 
+    if "go" in sdks and kinds:
+        if "error" in kinds:
+            A("```go")
+            A("sentry.WithScope(func(scope *sentry.Scope) {")
+            A("\tscope.SetFingerprint([]string{\"<coded failure_reason>\"})")
+            A("\tscope.SetTag(\"<failure_reason key>\", codedReason)")
+            A("\tsentry.CaptureException(err) // message is not the grouper")
+            A("})")
+            A("```\n")
+        if kinds & {"log", "metric"}:
+            A("Go: structured logs and Application Metrics are not covered by this spec "
+              "version. Implement the span attributes only, and list the log or metric "
+              "requirement as not done.\n")
+
     A("### Constraints\n")
     A("- A transaction holds a maximum of **1,000 spans**.")
     A("- Span `name` and `op` must stay low-cardinality — never interpolate an ID or URL.")
@@ -732,6 +788,8 @@ def _append_api(L: list[str], sdks: list[str], steps: list[dict],
         rows.extend(DEPRECATED_TABLE_JS)
     if "python" in sdks:
         rows.extend(DEPRECATED_TABLE_PY)
+    if "go" in sdks:
+        rows.extend(DEPRECATED_TABLE_GO)
     for bad, good in rows:
         A(f"| `{bad}` | {good} |")
     A("")
@@ -740,6 +798,98 @@ def _append_api(L: list[str], sdks: list[str], steps: list[dict],
           "automatically and OTel APIs are usable there. **Use `Sentry.startSpan()` anyway** — "
           "it is the documented recommendation, and mixing the two makes the §7 verification "
           "queries unreliable. The browser SDK is not OTel-based; do not use OTel APIs there.\n")
+
+
+def _append_setup(A, sdks: list[str]) -> None:
+    """State B: no Sentry SDK in the repo yet. Without this the agent got span APIs and
+    no way to send a span anywhere."""
+    A("### Setup — the SDK is not installed yet\n")
+    A("Do this once, before the span work. Initialise as early as possible in the process. "
+      "Keep `TracesSampleRate` / `tracesSampleRate` / `traces_sample_rate` at `1.0` while "
+      "verifying with §7, then agree a lower rate with the team.\n")
+    if "go" in sdks:
+        A("```bash")
+        A("go get github.com/getsentry/sentry-go github.com/getsentry/sentry-go/http")
+        A("```\n")
+        A("```go")
+        A("err := sentry.Init(sentry.ClientOptions{")
+        A("\tDsn:              os.Getenv(\"SENTRY_DSN\"),")
+        A("\tEnableTracing:    true,")
+        A("\tTracesSampleRate: 1.0,")
+        A("})")
+        A("if err != nil {")
+        A("\tlog.Fatalf(\"sentry.Init: %s\", err)")
+        A("}")
+        A("defer sentry.Flush(2 * time.Second)")
+        A("")
+        A("// net/http: one transaction per request. Gin, Echo, Fiber and others have their")
+        A("// own sentry-go middleware packages; use the one matching this router.")
+        A("sentryHandler := sentryhttp.New(sentryhttp.Options{})")
+        A("http.Handle(\"/\", sentryHandler.Handle(mux))")
+        A("```\n")
+    if "javascript" in sdks:
+        A("```bash")
+        A("npm install @sentry/node   # or the package for this framework, e.g. @sentry/nextjs")
+        A("```\n")
+        A("```ts")
+        A("// instrument.ts — import this before anything else")
+        A("import * as Sentry from \"@sentry/node\";")
+        A("Sentry.init({ dsn: process.env.SENTRY_DSN, tracesSampleRate: 1.0 });")
+        A("```\n")
+    if "python" in sdks:
+        A("```bash")
+        A("pip install sentry-sdk")
+        A("```\n")
+        A("```python")
+        A("import os, sentry_sdk")
+        A("sentry_sdk.init(dsn=os.environ[\"SENTRY_DSN\"], traces_sample_rate=1.0)")
+        A("```\n")
+
+
+def _append_go(A, both: bool) -> None:
+    """§5 for sentry-go. Names: a transaction's name is its first argument; a child span's
+    name is its `Description` (StartSpan's string argument is the op). Attributes are
+    SetData — which §6 forbids for JavaScript, so Go needs its own section."""
+    A("### Go — `sentry-go`\n" if both else "Everything you need. Verified against `sentry-go` docs.\n")
+    h = "####" if both else "###"
+    A(f"{h} Span names\n")
+    A("A §2 span name is a **transaction name** when you start a transaction, and the span's "
+      "**`Description`** for a child span. `sentry.StartSpan`'s string argument is the `op`, "
+      "not the name.\n")
+    A(f"{h} Journey root\n")
+    A("If a Sentry HTTP middleware already wraps the request (it creates a transaction per "
+      "request), make the journey root a **child span** of it. Keep the root in a variable "
+      "and pass its context down, so later steps nest under it.\n")
+    A("```go")
+    A("root := sentry.StartSpan(r.Context(), \"function\")")
+    A("root.Description = \"<root span name from §2>\"")
+    A("defer root.Finish()")
+    A("ctx := root.Context() // pass this ctx to the next steps")
+    A("```\n")
+    A("Outside a request (a job, a CLI), or with no middleware, start a transaction instead:\n")
+    A("```go")
+    A("tx := sentry.StartTransaction(ctx, \"<root span name from §2>\", sentry.WithOpName(\"function\"))")
+    A("defer tx.Finish()")
+    A("ctx = tx.Context()")
+    A("```\n")
+    A(f"{h} Steps\n")
+    A("```go")
+    A("span := sentry.StartSpan(ctx, \"function\")")
+    A("span.Description = \"<child span name from §2>\"")
+    A("defer span.Finish()")
+    A("```\n")
+    A(f"{h} Attributes\n")
+    A("```go")
+    A("root.SetData(\"<outcome key>\", \"completed\")   // string enum")
+    A("span.SetData(\"order.value\", 129.99)            // number, not \"129.99\"")
+    A("```\n")
+    A("Set journey-level attributes (outcome, correlation key) on the **root span variable**. "
+      "`sentry.TransactionFromContext(ctx)` returns the request's transaction, which is the "
+      "journey root only if you started it with `StartTransaction`. Values: string, number "
+      "or bool; flatten nested data to dotted keys.\n")
+    A("Always pass the request's `ctx` (or one derived from it). Every span must call "
+      "`Finish()`; `defer span.Finish()` is the usual form. Spans are sent when the root "
+      "transaction finishes.\n")
 
 
 def render_spec(rj: dict, gj: dict, gapdoc: dict, sdks: list[str] | None = None,
@@ -762,15 +912,20 @@ def render_spec(rj: dict, gj: dict, gapdoc: dict, sdks: list[str] | None = None,
     A(f"| **Current coverage** | {gj['steps_instrumented']}/{gj['steps_total']} steps "
       f"instrumented · score {gj['score']} ({gj['grade']}) |")
     A(f"| **Measured against** | org `{gapdoc['org']}`, window {gapdoc['stats_period']} |")
-    sdk_label = ", ".join(
-        "`@sentry/*` v10" if s == "javascript" else "`sentry-sdk` 2.x" for s in (sdks or ["javascript"])
-    )
-    A(f"| **Target SDK** | {sdk_label} |")
-    A("| **Minimum SDK** | JS `9.x` (`10.15.0+` for `setActiveSpanInBrowser`"
-      + ("; `10.25.0+` for Application Metrics" if "metric" in kinds else "")
-      + "); Python `2.x`"
-      + (" (`2.35+` logs, `2.44+` metrics)" if kinds & {"log", "metric"} else "")
-      + " |")
+    use = sdks or ["javascript"]
+    A(f"| **Target SDK** | {', '.join(SDK_LABEL[s] for s in use)} |")
+    mins = []
+    if "javascript" in use:
+        mins.append("JS `9.x` (`10.15.0+` for `setActiveSpanInBrowser`"
+                    + ("; `10.25.0+` for Application Metrics" if "metric" in kinds else "") + ")")
+    if "python" in use:
+        mins.append("Python `2.x`" + (" (`2.35+` logs, `2.44+` metrics)"
+                                       if kinds & {"log", "metric"} else ""))
+    if "go" in use:
+        mins.append("Go `sentry-go` `0.9.0+` (tracing)")
+    A(f"| **Minimum SDK** | {'; '.join(mins)} |")
+    if sdk_absent(observed):
+        A("| **Sentry today** | Not installed: this spec includes setup (§5 *Setup*) |")
     A(f"| **Requirements** | {len(reqs)} |")
     A("| **Status** | Draft — review before implementing |")
     A("")
@@ -857,7 +1012,7 @@ def render_spec(rj: dict, gj: dict, gapdoc: dict, sdks: list[str] | None = None,
         A(f"**{r['id']}** — {r['text']}{tag}\n")
 
     A("## 5. Sentry SDK API reference\n")
-    _append_api(L, sdks or ["javascript"], steps, companions)
+    _append_api(L, sdks or ["javascript"], steps, companions, setup=sdk_absent(observed))
 
     A("## 7. Acceptance criteria\n")
     A("Each is checkable in Trace Explorer with no setup — custom span attributes are "
@@ -871,10 +1026,15 @@ def render_spec(rj: dict, gj: dict, gapdoc: dict, sdks: list[str] | None = None,
     init_ok = "the propagation requirement"
     if "log" in kinds:
         init_ok += " and, if §4 asks, JS `enableLogs`"
-    A("Do not, as part of this task: change sampling rates or `Sentry.init()` beyond "
-      f"{init_ok}; instrument other journeys; create dashboards or alerts; "
-      "modify or remove existing spans beyond the rename in §4; refactor unrelated code; "
-      "add dependencies.\n")
+    if sdk_absent(observed):
+        A("Do not, as part of this task: add any dependency other than the Sentry SDK in "
+          "§5 *Setup*; configure Sentry beyond that setup; instrument other journeys; "
+          "create dashboards or alerts; refactor unrelated code.\n")
+    else:
+        A("Do not, as part of this task: change sampling rates or `Sentry.init()` beyond "
+          f"{init_ok}; instrument other journeys; create dashboards or alerts; "
+          "modify or remove existing spans beyond the rename in §4; refactor unrelated code; "
+          "add dependencies.\n")
 
     clar = rj.get("needs_clarification") or []
     if clar:
@@ -970,7 +1130,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="Also generate for journeys with zero instrumented steps. Off by "
                         "default: those need a kickoff conversation, not a gap-driven spec.")
     p.add_argument("--sdk", action="append", default=[],
-                   choices=["auto", "javascript", "python"],
+                   choices=["auto", "javascript", "python", "go"],
                    help="SDK family for §5/§6. Repeatable. Default: auto (from "
                         "--observed, else javascript).")
     p.add_argument("--observed",

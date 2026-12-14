@@ -283,3 +283,46 @@ class TestThreeStatesEndToEnd(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TestGoDetection(unittest.TestCase):
+    """supabase/auth (Go) was scanned as 'no SDK, no source languages', so its spec
+    documented the JavaScript SDK."""
+
+    GO = '''package main
+
+import (
+\t"github.com/getsentry/sentry-go"
+\tsentryhttp "github.com/getsentry/sentry-go/http"
+)
+
+func main() {
+\tsentry.Init(sentry.ClientOptions{Dsn: "x", EnableTracing: true})
+}
+
+func signup(ctx context.Context) {
+\ttx := sentry.StartTransaction(ctx, "sign_up")
+\tspan := sentry.StartSpan(tx.Context(), "function")
+\tspan.Description = "sign_up.verify"
+\tspan.SetData("signup.outcome", "confirmed")
+}
+'''
+
+    def test_go_source_is_a_language(self):
+        doc = build(repo({"main.go": "package main\nfunc main() {}\n", "x.js": "1\n"}), "t")
+        self.assertIn("go", doc["source_languages"])
+        self.assertEqual(doc["source_language_files"], {"go": 1, "javascript": 1})
+        self.assertFalse(doc["sdk"]["any_sdk_present"])
+
+    def test_sentry_go_import_init_names_and_attributes(self):
+        doc = build(repo({"main.go": self.GO}), "t")
+        self.assertTrue(doc["sdk"]["go"]["imported"])
+        self.assertTrue(doc["sdk"]["go"]["initialised"])
+        self.assertTrue(doc["sdk"]["any_sdk_present"])
+        names = {s["name"] for s in doc["span_names"]}
+        self.assertEqual(names, {"sign_up", "sign_up.verify"})   # not the op "function"
+        self.assertIn("signup.outcome", {a["key"] for a in doc["attributes"]})
+
+    def test_go_test_files_are_not_the_product(self):
+        doc = build(repo({"main.go": "package main\n", "x_test.go": self.GO}), "t")
+        self.assertFalse(doc["sdk"]["go"]["imported"])

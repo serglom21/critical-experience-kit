@@ -107,7 +107,8 @@ The user gives you `.agents/journeys/<id>-SPEC.md`.
 - Do not read or implement from `*-WHY.md` or anything in `ce-work/`.
 - If a required span has no clear location, **stop and ask**. Do not guess.
 - One journey per session. When done, list each §4 requirement with the `file:line` that implements it.
-- If the repo's language is not covered by §5, map the spec's spans and attributes to that language's Sentry SDK and say which calls you used.
+- If §5 has a *Setup* section, the SDK is not installed yet: do that first, exactly as written.
+- If the repo's language is not covered by §5 (it covers JS/TS, Python and Go), map the spec's spans and attributes to that language's Sentry SDK and say which calls you used.
 
 ## Never
 
