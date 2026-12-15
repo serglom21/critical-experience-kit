@@ -892,6 +892,47 @@ def _append_go(A, both: bool) -> None:
       "transaction finishes.\n")
 
 
+# Sentry's default server-side scrubbing replaces the value of any attribute whose key
+# contains one of these, and values that contain them
+# (docs.sentry.io/security-legal-pii/scrubbing/server-side-scrubbing/). A test run keyed a
+# journey `password_signin.*`: the spans arrived, every attribute value read [Filtered].
+SCRUB_TERMS = ("password", "secret", "passwd", "api_key", "apikey", "auth", "credentials",
+               "mysql_pwd", "privatekey", "private_key", "token", "bearer")
+
+
+def _scrub_hit(text: str) -> str | None:
+    low = text.lower()
+    return next((t for t in SCRUB_TERMS if t in low), None)
+
+
+def scrub_conflicts(rj: dict) -> list[tuple[str, str, str]]:
+    """(kind, name, term) for each attribute key or enumerated value that Sentry's default
+    scrubbing would redact. Span names are not scrubbed, so they are not checked."""
+    roles = rj.get("roles") or {}
+    keys: list[str] = []
+    values: list[str] = []
+    for role in ("outcome", "failure_reason", "correlation_key"):
+        r = roles.get(role) or {}
+        if isinstance(r, dict) and r.get("attribute"):
+            keys.append(str(r["attribute"]))
+    out = roles.get("outcome") or {}
+    values += [str(v) for v in (out.get("values") or [])]
+    fr = roles.get("failure_reason") or {}
+    if isinstance(fr, dict):
+        values += [str(v) for v in (fr.get("known_values") or fr.get("values") or [])]
+    for role in ("magnitude", "actor_segment"):
+        for r in roles.get(role) or []:
+            if isinstance(r, dict) and r.get("attribute"):
+                keys.append(str(r["attribute"]))
+    hits = []
+    for kind, items in (("attribute key", keys), ("value", values)):
+        for name in dict.fromkeys(items):
+            term = _scrub_hit(name)
+            if term:
+                hits.append((kind, name, term))
+    return hits
+
+
 def render_spec(rj: dict, gj: dict, gapdoc: dict, sdks: list[str] | None = None,
                 observed: dict | None = None) -> str:
     observed = merge_observed(observed, gapdoc)
@@ -929,6 +970,14 @@ def render_spec(rj: dict, gj: dict, gapdoc: dict, sdks: list[str] | None = None,
     A(f"| **Requirements** | {len(reqs)} |")
     A("| **Status** | Draft — review before implementing |")
     A("")
+    scrub = scrub_conflicts(rj)
+    if scrub:
+        A("> **Rename before implementing.** Sentry's default data scrubbing replaces "
+          "attribute values with `[Filtered]` when the key or the value contains "
+          + ", ".join(f"`{t}`" for t in sorted({t for _, _, t in scrub})) + ". Affected: "
+          + "; ".join(f"{k} `{n}`" for k, n, _ in scrub)
+          + ". Choose names without those strings (see §9), or add the keys to the "
+          "project's Safe Fields.\n")
     if gapdoc.get("low_confidence"):
         A("> **Verify before implementing.** The sample rate in the measured window was "
           "below 5%, so a span reported as missing may simply not have been recorded.\n")
@@ -1036,7 +1085,10 @@ def render_spec(rj: dict, gj: dict, gapdoc: dict, sdks: list[str] | None = None,
           "modify or remove existing spans beyond the rename in §4; refactor unrelated code; "
           "add dependencies.\n")
 
-    clar = rj.get("needs_clarification") or []
+    clar = list(rj.get("needs_clarification") or [])
+    for kind, name, term in scrub:
+        clar.append(f"The {kind} `{name}` contains `{term}`, so Sentry's default scrubbing "
+                    "redacts it. Choose a name without it.")
     if clar:
         A("## 9. Open questions\n")
         A("Resolve these before implementing. Do not guess.\n")
