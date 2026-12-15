@@ -93,7 +93,7 @@ Rules:
 - Do not touch spans or attributes the spec marks as present.
 - Use exactly the span names and attribute keys in the spec. Do not invent names.
 - Use only the Sentry APIs in §5. Never the APIs in §6.
-- Do not read or implement from *-WHY.md or ce-work/.
+- Take requirements only from the spec, not from *-WHY.md or ce-work/.
 - If a required span has no clear location in this repo, stop and ask. Do not guess.
 - When done, list each §4 requirement with file:line where you implemented it.
 ```
