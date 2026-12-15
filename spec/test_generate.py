@@ -285,3 +285,31 @@ class TestGoAndStateB(unittest.TestCase):
     def test_telemetry_observed_is_never_state_b(self):
         self.assertFalse(gen.sdk_absent({"span_names": []}))
 
+
+
+class TestScrubSafeNames(unittest.TestCase):
+    """supabase/auth test run: a journey keyed `password_signin.*` reached Sentry with every
+    attribute value replaced by [Filtered], because Sentry's default scrubbing redacts keys
+    containing `password` (and `auth`, `token`, ...). The spec gave no warning."""
+
+    def _rj(self, prefix, values=("completed", "failed"), reasons=()):
+        rj = _rj()
+        rj["roles"]["outcome"] = {"attribute": f"{prefix}.outcome", "values": list(values),
+                                  "success_values": ["completed"]}
+        rj["roles"]["failure_reason"] = {"attribute": f"{prefix}.failure_reason",
+                                         "known_values": list(reasons)}
+        return rj
+
+    def test_keys_and_values_that_would_be_scrubbed_are_flagged(self):
+        hits = gen.scrub_conflicts(self._rj("password_signin", reasons=["invalid_credentials"]))
+        self.assertIn(("attribute key", "password_signin.outcome", "password"), hits)
+        self.assertIn(("value", "invalid_credentials", "credentials"), hits)
+        spec = render_spec(self._rj("oauth_signin"), _gj(), {"org": "t", "stats_period": "x"},
+                           ["go"], None)
+        self.assertIn("Rename before implementing", spec)
+        self.assertIn("`oauth_signin.outcome` contains `auth`", spec)
+
+    def test_safe_names_produce_no_warning(self):
+        self.assertEqual(gen.scrub_conflicts(self._rj("signin")), [])
+        spec = render_spec(_rj(), _gj(), {"org": "t", "stats_period": "x"}, ["go"], None)
+        self.assertNotIn("Rename before implementing", spec)

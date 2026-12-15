@@ -106,6 +106,10 @@ Not a journey: a page, a component, a utility, a settings toggle, a design-syste
 - `correlation_key.attribute` must identify cases of THIS journey only (`checkout.id`,
   `onboarding.flow_id`) — not a shared entity id like `project.ref` or `organization.slug`
   that several journeys would reuse. Omit it if no such identifier exists.
+- Attribute keys and outcome values must not contain `password`, `secret`, `passwd`,
+  `api_key`, `apikey`, `auth`, `credentials`, `token`, `bearer` or `private_key`: Sentry's
+  default scrubbing replaces those values with [Filtered]. Prefix by the business name
+  (`signin.outcome`, `social_signin.outcome`), not `password_login.` or `oauth_signin.`.
 - If you are unsure of something, say so in `open_questions` instead of inventing it.
   Outcome values and correlation keys are PROPOSALS a human will confirm.
 - Return at most {max_journeys} journeys. Well-evidenced beats thin, but do not drop a real
