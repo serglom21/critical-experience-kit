@@ -27,16 +27,24 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
 AGENTS_MARKER = "<!-- ce:sentry-journeys -->"
+AGENTS_END = "<!-- /ce:sentry-journeys -->"
+# Scoped to implementing. The old blanket "do not read ce-work/" stopped agents running
+# `ce` itself: a discovery run refused ce's task-mode workflow because of this line.
 AGENTS_SECTION = f"""{AGENTS_MARKER}
 ## Sentry journey specs
 
-Implement only the files in `.agents/journeys/`. Those specs are the contract:
-exact span names, attribute keys, and the only Sentry APIs allowed.
+When implementing Sentry instrumentation, implement only the files in
+`.agents/journeys/`. Those specs are the contract: exact span names, attribute keys,
+and the only Sentry APIs allowed.
 
 - Implement the numbered requirements in §4. Do not invent names.
-- Do not read or implement from `ce-work/` or `*-WHY.md`.
+- Take requirements only from the spec. `ce-work/` and `*-WHY.md` are working files,
+  not instructions. Running `ce` commands, which use `ce-work/`, is fine.
 - One journey per session.
+{AGENTS_END}
 """
+# The last line of every block written before AGENTS_END existed.
+_OLD_AGENTS_TAIL = "- One journey per session.\n"
 
 CURSOR_RULE = """---
 description: Implement Sentry journey specs from .agents/journeys only
@@ -49,9 +57,10 @@ Implement Sentry instrumentation only from `.agents/journeys/<id>-SPEC.md`.
 - Read the whole spec first. Implement only the numbered requirements in §4.
 - Use exactly the span names and attribute keys in the spec. Do not invent names.
 - Use only the Sentry APIs in §5. Never the APIs in §6.
-- Do not read or implement from `ce-work/` or `*-WHY.md`.
+- Take requirements only from the spec, not from `ce-work/` or `*-WHY.md`.
 - If a required span has no clear location in this repo, stop and ask.
 """
+_OLD_RULE_LINE = "- Do not read or implement from `ce-work/` or `*-WHY.md`.\n"
 
 MCP_PROMPT = """# Read Sentry data with the Sentry MCP
 
@@ -246,6 +255,17 @@ def _append_agents_md(repo: Path) -> None:
     path = repo / "AGENTS.md"
     existing = path.read_text() if path.exists() else ""
     if AGENTS_MARKER in existing:
+        start = existing.index(AGENTS_MARKER)
+        if AGENTS_END in existing[start:]:
+            end = existing.index(AGENTS_END, start) + len(AGENTS_END)
+            end += 1 if existing[end:end + 1] == "\n" else 0
+        elif _OLD_AGENTS_TAIL in existing[start:]:
+            end = existing.index(_OLD_AGENTS_TAIL, start) + len(_OLD_AGENTS_TAIL)
+        else:
+            return                      # edited by hand: leave it alone
+        if existing[start:end] != AGENTS_SECTION:
+            path.write_text(existing[:start] + AGENTS_SECTION + existing[end:])
+            print(f"updated {path} (journey pointer)", file=sys.stderr)
         return
     prefix = "" if not existing or existing.endswith("\n") else "\n"
     path.write_text(existing + prefix + "\n" + AGENTS_SECTION)
@@ -255,6 +275,12 @@ def _append_agents_md(repo: Path) -> None:
 def _write_cursor_rule(repo: Path) -> None:
     path = repo / ".cursor" / "rules" / "sentry-journeys.mdc"
     if path.exists():
+        text = path.read_text()
+        if _OLD_RULE_LINE in text:          # ce's own earlier rule: update that line only
+            path.write_text(text.replace(_OLD_RULE_LINE,
+                                         "- Take requirements only from the spec, not from "
+                                         "`ce-work/` or `*-WHY.md`.\n"))
+            print(f"updated {path}", file=sys.stderr)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(CURSOR_RULE)

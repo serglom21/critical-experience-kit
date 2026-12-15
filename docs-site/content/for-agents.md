@@ -107,7 +107,7 @@ The user gives you `.agents/journeys/<id>-SPEC.md`.
 - Use the span names and attribute keys exactly as written. A typo produces no error and no data.
 - Use only the Sentry APIs in §5, not those in §6.
 - Do not change spans or attributes the spec marks as present.
-- Do not read or implement from `*-WHY.md` or anything in `ce-work/`.
+- Take requirements only from the spec, not from `*-WHY.md` or `ce-work/`.
 - If a required span has no clear location, stop and ask.
 - One journey per session. When done, list each §4 requirement with the `file:line` that implements it.
 - If §5 has a Setup section, the SDK is not installed: do that first, as written.
