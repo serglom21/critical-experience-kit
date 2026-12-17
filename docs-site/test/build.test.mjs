@@ -9,7 +9,7 @@ const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const pages = build();
 
 test("every page is built as HTML and as Markdown", () => {
-  assert.equal(pages.length, 4);
+  assert.equal(pages.length, 5);
   for (const p of pages) {
     assert.ok(existsSync(join(OUT, `${p.slug}.html`)), p.slug);
     assert.ok(existsSync(join(OUT, `${p.slug}.md`)), p.slug);
@@ -45,6 +45,23 @@ test("no secret-looking strings in the published docs", () => {
     .map((f) => readFileSync(join(OUT, f), "utf8")).join("\n");
   assert.ok(!/sk-or-v1-[A-Za-z0-9]{20,}/.test(all));
   assert.ok(!/cep_[A-Za-z0-9_-]{20,}/.test(all));
+});
+
+test("the docs describe the skill, not the retired ce CLI", () => {
+  for (const p of pages) {
+    assert.ok(!/\bce (discover|review|report|snapshot)\b/.test(p.body), p.slug);
+    assert.ok(!p.body.includes("pip install"), p.slug);
+    assert.ok(!p.body.includes("CE_PROXY_TOKEN"), p.slug);
+  }
+});
+
+test("internal links point at pages that exist", () => {
+  const slugs = new Set(pages.map((p) => (p.slug === "index" ? "" : p.slug)));
+  for (const p of pages) {
+    for (const [, target] of p.body.matchAll(/\]\(\/([a-z-]*)(?:#[a-z0-9-]+)?\)/g)) {
+      assert.ok(slugs.has(target), `${p.slug} links /${target}`);
+    }
+  }
 });
 
 test("front matter and slugs", () => {

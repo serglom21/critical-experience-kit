@@ -1,4 +1,4 @@
-// Builds the ce docs into dist/: one HTML page per content/*.md, plus agent-readable copies.
+// Builds the journeys skill docs into dist/: one HTML page per content/*.md, plus agent-readable copies.
 //
 //   dist/<slug>.html        the page (served at /<slug> with cleanUrls)
 //   dist/<slug>.md          the same page as Markdown, for agents
@@ -20,10 +20,10 @@ const BASE = (process.env.CE_DOCS_BASE_URL
   || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "")
 ).replace(/\/$/, "");
 const PROXY_URL = process.env.CE_DOCS_PROXY_URL || "https://ce-proxy.sentry.dev";
-const SITE = "ce — Critical Experience kit";
-const SUMMARY = "ce finds a codebase's critical business journeys in any language, works out what its Sentry " +
-  "telemetry is missing for each, and writes a spec the customer's own AI coding agent implements. " +
-  "It never writes application code.";
+const SITE = "Sentry journeys skill";
+const SUMMARY = "sentry-instrument-journeys is a skill for AI coding agents that finds an application's key " +
+  "business journeys and instruments them in Sentry end to end: a brief, a spec, the change on request, " +
+  "verification, and an optional dashboard, through a conversation in which the user makes every business decision.";
 
 export const slugify = (s) => s.toLowerCase().replace(/<[^>]+>/g, "").replace(/&[a-z]+;/g, "")
   .replace(/[`*_]/g, "").replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-");
@@ -68,7 +68,7 @@ function renderer(toc, ids = new Set()) {
 }
 
 function page(p, pages) {
-  // One list: the four pages, with the current page's sections nested under it.
+  // One list: every page, with the current page's sections nested under it.
   const nav = pages.map((q) => {
     const here = q.slug === p.slug;
     const link = `<a class="page" href="${url(q.slug)}"${here ? ' aria-current="page"' : ""}>${esc(q.meta.title)}</a>`;
@@ -94,7 +94,7 @@ ${BASE ? `<link rel="canonical" href="${abs(url(p.slug))}">` : ""}
 <body>
 <header class="top">
   <button class="menu" type="button" aria-label="Menu" aria-expanded="false">☰</button>
-  <a class="brand" href="/"><span class="mark">ce</span> Critical Experience kit</a>
+  <a class="brand" href="/"><span class="mark">CE</span> Sentry journeys skill</a>
   <span class="agent-links"><a href="/llms.txt">llms.txt</a><a href="/llms-full.txt">llms-full.txt</a></span>
 </header>
 <div class="layout">
@@ -147,7 +147,7 @@ export function build() {
   const llms = [
     `# ${SITE}`, "", `> ${SUMMARY}`, "",
     "Every page is also available as Markdown at the same path with `.md`. " +
-      "`/llms-full.txt` holds all pages in one file. AI coding agents should start with the For agents page.", "",
+      "`/llms-full.txt` holds all pages in one file. AI coding agents should start with the Install and Run it pages.", "",
     "## Docs", "",
     ...pages.map((p) => `- [${p.meta.title}](${abs(url(p.slug, ".md"))}): ${p.meta.description}`), "",
   ].join("\n");

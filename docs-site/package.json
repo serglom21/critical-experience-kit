@@ -2,7 +2,7 @@
   "name": "ce-docs",
   "private": true,
   "type": "module",
-  "description": "Docs site for the Critical Experience kit (ce). Static; built to dist/.",
+  "description": "Docs site for the sentry-instrument-journeys skill. Static; built to dist/.",
   "engines": { "node": ">=20" },
   "scripts": {
     "build": "node build.mjs",
