@@ -11,7 +11,7 @@ asks you for the decisions only you can make.
 
 <video class="walkthrough" controls preload="metadata" poster="/media/run-walkthrough-poster.jpg" src="/media/run-walkthrough.mp4" aria-label="Walkthrough of a Run it session, from the first prompt to a dashboard"></video>
 
-*Walkthrough (about two minutes, no sound): the steps below on an illustrative app. The repository, file names and numbers are made up.*
+*Walkthrough (about two minutes and twenty seconds, no sound): installing the skill, then the steps below on an illustrative app. The repository, file names and numbers are made up. The install commands are the ones on the [Install](/install) page.*
 
 ## Start
 
