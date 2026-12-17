@@ -1,6 +1,6 @@
-# ce docs site
+# Journeys skill docs site
 
-Static docs for the Critical Experience kit, built from `content/*.md` into `dist/`.
+Static docs for the `sentry-instrument-journeys` skill, built from `content/*.md` into `dist/`.
 Every page is also published as Markdown (`/<page>.md`), with `/llms.txt` (index) and
 `/llms-full.txt` (everything in one file) for AI agents.
 
