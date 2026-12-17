@@ -9,6 +9,10 @@ order: 3
 The skill is a conversation. You start it with a request; the agent does the reading and
 asks you for the decisions only you can make.
 
+<video class="walkthrough" controls preload="metadata" poster="/media/run-walkthrough-poster.jpg" src="/media/run-walkthrough.mp4" aria-label="Walkthrough of a Run it session, from the first prompt to a dashboard"></video>
+
+*Walkthrough (about two minutes, no sound): the steps below on an illustrative app. The repository, file names and numbers are made up.*
+
 ## Start
 
 Open your agent in the application's folder and ask one of these:

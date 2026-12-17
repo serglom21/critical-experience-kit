@@ -8,7 +8,7 @@
 //
 // Env: CE_DOCS_BASE_URL (else Vercel's production URL), CE_DOCS_PROXY_URL (shown in examples).
 
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, copyFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, copyFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
@@ -163,6 +163,12 @@ export function build() {
       pages.map((p) => `  <url><loc>${abs(url(p.slug))}</loc></url>`).join("\n") + "\n</urlset>\n");
   }
   for (const f of ["style.css", "site.js"]) copyFileSync(join(HERE, "assets", f), join(OUT, f));
+  // media (videos, posters) served from /media/
+  const MEDIA = join(HERE, "assets", "media");
+  if (existsSync(MEDIA)) {
+    mkdirSync(join(OUT, "media"), { recursive: true });
+    for (const f of readdirSync(MEDIA)) copyFileSync(join(MEDIA, f), join(OUT, "media", f));
+  }
   return pages;
 }
 

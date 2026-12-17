@@ -70,3 +70,10 @@ test("front matter and slugs", () => {
   assert.equal(body, "# Hi\n");
   assert.equal(slugify("How the <code>LLM</code> explorer works"), "how-the-llm-explorer-works");
 });
+
+test("the Run page embeds the walkthrough video and the build ships its files", () => {
+  const html = readFileSync(join(OUT, "run.html"), "utf8");
+  assert.match(html, /<video[^>]+src="\/media\/run-walkthrough\.mp4"/);
+  assert.ok(existsSync(join(OUT, "media", "run-walkthrough.mp4")));
+  assert.ok(existsSync(join(OUT, "media", "run-walkthrough-poster.jpg")));
+});
