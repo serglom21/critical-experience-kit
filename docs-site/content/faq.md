@@ -56,7 +56,7 @@ choose the journeys and set their impact.
 engineers implement the spec.
 
 **Does it create anything in my Sentry organization?** Only the journey dashboard, and
-only if you ask, after it shows exactly what it will create. Everything else it reads. The
+only if you ask, after it shows the dashboard file it will create it from. Everything else it reads. The
 spec also plans saved queries and monitors, which your team creates.
 
 **Will it implement the spec if I ask?** No. The skill ends at the spec by design. Point

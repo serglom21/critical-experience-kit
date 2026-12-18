@@ -25,7 +25,7 @@ For each journey you choose:
 | --- | --- |
 | A brief | One page for the people who asked: what Sentry shows about the journey today, the questions you will be able to answer, and the query for each. No code. |
 | A spec | The instrumentation requirements, each traced to one of your questions, written for whoever implements it, with how to verify it. |
-| A dashboard plan | Optional, inside the spec: the dashboard, saved queries and monitors for your questions. The skill creates only the dashboard, and only if you ask; your team creates the rest. |
+| A dashboard plan and file | Optional: section 10 of the spec plans the dashboard, saved queries and monitors for your questions, and the dashboard is also saved as a JSON file next to the spec. The skill creates only the dashboard, from that file, and only if you ask; your team creates the rest. |
 
 The files live in `.agents/journeys/` in your repository, next to a context file that
 records your goals and decisions for the next run.
@@ -46,7 +46,7 @@ reading, checking and writing of the files.
 4. **Baseline.** It reports what your existing Sentry data says about each journey —
    volume, failure rate, latency, open issues — and what it cannot tell you.
 5. **Brief and spec.** It writes both, with only what is missing.
-6. **Hand over.** If you ask, it creates the dashboard from the plan. Then it stops at
+6. **Hand over.** If you ask, it creates the dashboard from the saved dashboard file. Then it stops at
    the spec: your engineers, or your own agent pointed at the spec file, implement it.
 
 Impact levels mean:

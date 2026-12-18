@@ -83,8 +83,10 @@ open questions at the end of the spec.
 
 ### 7. The dashboard (optional)
 
-The agent offers once to create the journey dashboard from the plan. It looks for an
-existing one first, shows exactly what it will create, and creates it only after your yes.
+The skill has already saved the dashboard as `.agents/journeys/<journey>-DASHBOARD.json`
+next to the spec. It offers once to create the journey dashboard from that file. It looks
+for an existing one first, shows the file as exactly what it will create, and creates it
+only after your yes. Later changes go into the file first, then to Sentry.
 This step needs write access to dashboards. It is the only thing the skill creates in
 Sentry; the widgets fill in once the code ships.
 

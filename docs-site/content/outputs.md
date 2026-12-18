@@ -15,6 +15,7 @@ All in `.agents/journeys/` in your repository.
 | `CONTEXT.md` | Goals, questions, signals decision, naming conventions, owners, and the status of each journey | The next run, and your team |
 | `<journey>-BRIEF.md` | Today's baseline, each question with where to look and its query, what is not covered | The people who asked the questions |
 | `<journey>-SPEC.md` | The instrumentation requirements and the exact APIs to use | Whoever implements it |
+| `<journey>-DASHBOARD.json` | The dashboard as the request the Sentry MCP takes, with its status and URL | The skill, and your team when the dashboard changes |
 
 `CONTEXT.md` records decisions, never secrets: no tokens, keys, customer data or revenue
 figures. To keep it out of git, the agent writes `CONTEXT.local.md` instead and asks you
@@ -36,7 +37,7 @@ to ignore it.
 | 7. Acceptance criteria | One query per question, and how to verify (sandbox only, including a failing path) |
 | 8. Out of scope | What the change must not touch |
 | 9. Open questions | Everything you did not settle, never guessed |
-| 10. Dashboard plan | Optional: the dashboard, saved queries and monitors to create, as a proposal |
+| 10. Dashboard plan | Optional: the dashboard, saved queries and monitors to create, as a proposal; names the dashboard file |
 
 Every spec also asks for one constant attribute, `journey.instrumented_by` set to
 `sentry-instrument-journeys`, as its last requirement. It records how the journey was
@@ -101,13 +102,25 @@ become requirements.
 ## The plan for Sentry
 
 Section 10 of the spec proposes these. The skill creates only the dashboard, and only if you
-ask; your team creates the rest, when they want to:
+ask, from the dashboard file below; your team creates the rest, when they want to:
 
 | Object | Contents |
 | --- | --- |
-| Dashboard | One widget per question in your order, plus route health and open issues from your existing data |
+| Dashboard | One widget per question in your order, plus route health and open issues from your existing data. Saved as `<journey>-DASHBOARD.json` |
 | Saved queries | One Explore query per question |
 | Monitors | Created by your team through `sentry-create-alert`, with starting thresholds from your baseline and routing to the owner |
+
+### The dashboard file
+
+`<journey>-DASHBOARD.json` holds the dashboard as the exact request the Sentry MCP takes
+to create it (title, default period, environments, projects and the widgets), plus
+`status` (`planned`, `created` or `drifted`), `dashboard_url` and `unresolved` (what the
+run could not know, such as the organization and project). It is written with the spec
+whether or not you ask for the dashboard, so it can be reviewed and checked in like the
+spec. The skill creates the dashboard from it; to change the dashboard later, edit the file
+first and ask the skill to update Sentry from it. If someone edited the dashboard in Sentry
+directly, the status becomes `drifted` and the skill asks which side should win instead of
+overwriting.
 
 ## Data handling
 
