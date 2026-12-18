@@ -7,13 +7,15 @@ order: 1
 # Instrument business journeys with Sentry
 
 `sentry-instrument-journeys` is a skill for AI coding agents. It finds the flows your
-business depends on — sign-up, checkout, provisioning, payments — and instruments them in
-Sentry so you can follow every run from start to finish: how it ended, why it failed, and
-what it was worth.
+business depends on — sign-up, checkout, provisioning, payments — and writes a spec for
+instrumenting them in Sentry so you can follow every run from start to finish: how it
+ended, why it failed, and what it was worth.
 
 Automatic instrumentation records requests and queries. It does not know where a checkout
-starts, which steps it has, or whether it succeeded. This skill adds that layer, in your
-own coding agent, through a conversation with you.
+starts, which steps it has, or whether it succeeded. This skill specifies that layer, in your
+own coding agent, through a conversation with you. It stops at the spec: your engineers
+implement it. The skill never changes your code, runs your application or creates anything
+in Sentry.
 
 ## What you get
 
@@ -22,17 +24,16 @@ For each journey you choose:
 | Output | What it is |
 | --- | --- |
 | A brief | One page for the people who asked: what Sentry shows about the journey today, the questions you will be able to answer, and the query for each. No code. |
-| A spec | The instrumentation requirements, each traced to one of your questions, written for the agent that implements it. |
-| The change | On request, the agent implements the spec in your code and checks that the data arrives in Sentry. |
-| A dashboard | Optional: one widget per question, plus saved queries and monitors, created in your Sentry organization after you approve the plan. |
+| A spec | The instrumentation requirements, each traced to one of your questions, written for whoever implements it, with how to verify it. |
+| A dashboard plan | Optional, inside the spec: the dashboard, saved queries and monitors for your questions. Your team creates them; the skill creates nothing in Sentry. |
 
 The files live in `.agents/journeys/` in your repository, next to a context file that
 records your goals and decisions for the next run.
 
 ## How it works
 
-The skill walks through eight steps. You make every business decision; the agent does the
-reading, checking and writing.
+The skill walks through six steps. You make every business decision; the agent does the
+reading, checking and writing of the files.
 
 1. **Scope and context.** The agent detects your platform, Sentry SDK and any
    OpenTelemetry tracer, reads `.agents/journeys/CONTEXT.md` if it exists, and asks about
@@ -45,10 +46,8 @@ reading, checking and writing.
 4. **Baseline.** It reports what your existing Sentry data says about each journey —
    volume, failure rate, latency, open issues — and what it cannot tell you.
 5. **Brief and spec.** It writes both, with only what is missing.
-6. **Implementation.** On request, one journey at a time.
-7. **Verification.** It runs the journey, including a failing path, and confirms the data
-   in Sentry.
-8. **Dashboards.** Optional: a dashboard, saved queries and monitors.
+6. **Hand over.** The skill stops at the spec. Your engineers implement it and, if you
+   want, create the dashboard from the plan in the spec.
 
 Impact levels mean:
 
