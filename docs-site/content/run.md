@@ -11,7 +11,7 @@ asks you for the decisions only you can make.
 
 <video class="walkthrough" controls preload="metadata" poster="/media/run-walkthrough-poster.jpg" src="/media/run-walkthrough.mp4" aria-label="Walkthrough of a Run it session, from the first prompt to a dashboard"></video>
 
-*Walkthrough (about two minutes and twenty seconds, no sound): installing the skill, then the steps below on an illustrative app. The repository, file names and numbers are made up. The install commands are the ones on the [Install](/install) page. The last scenes show a team implementing the spec and building the dashboard: the skill itself stops at the spec.*
+*Walkthrough (about two and a half minutes, no sound): installing the skill, then the steps below on an illustrative app. The repository, file names and numbers are made up. The install commands are the ones on the [Install](/install) page. The last scenes show the customer's own coding agent implementing the spec the skill wrote, then the pull request and the dashboard: the skill itself stops at the spec.*
 
 ## Start
 
@@ -81,13 +81,21 @@ The agent shows what your existing data says about each journey, then writes the
 the spec to `.agents/journeys/`. Read the brief first: it is the short version. Check the
 open questions at the end of the spec.
 
-### 7. Hand over the spec
+### 7. The dashboard (optional)
 
-The skill stops here. Nothing has been implemented, run or created in Sentry. Give the
-spec to your engineers: they implement the numbered requirements and check them with the
-spec's "How to verify", which uses a sandbox only. If you want a dashboard, saved queries
-and monitors, the spec's section 10 plans them, and your team creates them (monitors
-through the `sentry-create-alert` skill).
+The agent offers once to create the journey dashboard from the plan. It looks for an
+existing one first, shows exactly what it will create, and creates it only after your yes.
+This step needs write access to dashboards. It is the only thing the skill creates in
+Sentry; the widgets fill in once the code ships.
+
+### 8. Hand over the spec
+
+The skill stops here. Nothing has been implemented or run. Point your own coding agent at
+the spec, for example "Implement `.agents/journeys/<journey>-SPEC.md` and verify it,
+sandbox only", or give it to your engineers. They implement the numbered requirements and
+check them with the spec's "How to verify", which uses a sandbox only. Saved queries and
+monitors are planned in section 10 for your team to create (monitors through the
+`sentry-create-alert` skill).
 
 ## Tips
 
@@ -98,5 +106,6 @@ through the `sentry-create-alert` skill).
   run the skill.
 - **Existing specs are re-checked.** Specs already in `.agents/journeys/` are treated as
   earlier work to verify against the current code, not as instructions.
-- **The spec is the whole output.** The agent never touches your code. Review the
-  implementation like any other change, in your normal pull request workflow.
+- **The spec is the code-side output.** The skill never touches your code. Whoever
+  implements the spec, your engineers or your own agent, opens a pull request you review
+  like any other change.

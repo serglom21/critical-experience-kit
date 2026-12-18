@@ -55,12 +55,14 @@ choose the journeys and set their impact.
 **Does it change my code?** No. The skill only writes files in `.agents/journeys/`. Your
 engineers implement the spec.
 
-**Does it create anything in my Sentry organization?** No. It only reads from Sentry. The
-spec includes a plan for a dashboard, saved queries and monitors, which your team can
-create.
+**Does it create anything in my Sentry organization?** Only the journey dashboard, and
+only if you ask, after it shows exactly what it will create. Everything else it reads. The
+spec also plans saved queries and monitors, which your team creates.
 
-**Will it implement the spec if I ask?** No. The skill ends at the spec by design, so
-the change goes through your own engineers and review.
+**Will it implement the spec if I ask?** No. The skill ends at the spec by design. Point
+your own coding agent at the spec file, for example "Implement
+`.agents/journeys/<journey>-SPEC.md` and verify it, sandbox only", or hand it to your
+engineers. The change goes through your normal review.
 
 **Where does my code go?** To your coding agent's model, as with any other task you give
 it. The skill sends nothing anywhere else.

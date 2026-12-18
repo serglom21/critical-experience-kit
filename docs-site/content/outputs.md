@@ -1,6 +1,6 @@
 ---
 title: What it produces
-description: The files the skill writes, the journey model behind them, the checks it runs, the naming rules, and what it creates in Sentry.
+description: The files the skill writes, the journey model behind them, the checks it runs, the naming rules, and the one thing it can create in Sentry.
 order: 4
 ---
 
@@ -100,8 +100,8 @@ become requirements.
 
 ## The plan for Sentry
 
-Section 10 of the spec proposes these. The skill creates none of them; your team does, when
-they want to:
+Section 10 of the spec proposes these. The skill creates only the dashboard, and only if you
+ask; your team creates the rest, when they want to:
 
 | Object | Contents |
 | --- | --- |
