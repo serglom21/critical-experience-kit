@@ -15,8 +15,9 @@ the released plugin yet, so for now you build it from the development branch.
   GitHub Copilot.
 - **The application's code**, opened in that agent.
 - **The Sentry MCP server**, connected and signed in. It is how the agent reads what
-  Sentry already receives and creates dashboards. Without it the skill still works from
-  the code alone, with no baseline, verification or dashboards.
+  Sentry already receives. Read access is enough: the skill never creates or changes
+  anything in Sentry. Without it the skill still works from the code alone, with no
+  baseline.
 - To build the skill: `git`, `bash` and `rsync`.
 
 ## 1. Build the skill

@@ -17,7 +17,7 @@ order: 5
 
 ## The Sentry MCP isn't connected
 
-The skill still works from the code, but without a baseline, verification or dashboards.
+The skill still works from the code, but without a baseline.
 Connect it and sign in: `/mcp` in Claude Code, `opencode mcp auth sentry` in OpenCode, or
 see Sentry's [MCP setup guide](https://docs.sentry.io/product/sentry-mcp/) for other
 agents.
@@ -52,11 +52,15 @@ your plan.
 **Does the agent decide which journeys matter?** No. It proposes and shows evidence; you
 choose the journeys and set their impact.
 
-**Does it change my code without asking?** No. Steps 1 to 5 only write files in
-`.agents/journeys/`. Code changes happen in Step 6, when you ask.
+**Does it change my code?** No. The skill only writes files in `.agents/journeys/`. Your
+engineers implement the spec.
 
-**Does it create anything in my Sentry organization?** Only in Step 8, and only after you
-approve the plan.
+**Does it create anything in my Sentry organization?** No. It only reads from Sentry. The
+spec includes a plan for a dashboard, saved queries and monitors, which your team can
+create.
+
+**Will it implement the spec if I ask?** No. The skill ends at the spec by design, so
+the change goes through your own engineers and review.
 
 **Where does my code go?** To your coding agent's model, as with any other task you give
 it. The skill sends nothing anywhere else.

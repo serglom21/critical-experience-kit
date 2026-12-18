@@ -14,7 +14,7 @@ All in `.agents/journeys/` in your repository.
 | --- | --- | --- |
 | `CONTEXT.md` | Goals, questions, signals decision, naming conventions, owners, and the status of each journey | The next run, and your team |
 | `<journey>-BRIEF.md` | Today's baseline, each question with where to look and its query, what is not covered | The people who asked the questions |
-| `<journey>-SPEC.md` | The instrumentation requirements and the exact APIs to use | The agent that implements it |
+| `<journey>-SPEC.md` | The instrumentation requirements and the exact APIs to use | Whoever implements it |
 
 `CONTEXT.md` records decisions, never secrets: no tokens, keys, customer data or revenue
 figures. To keep it out of git, the agent writes `CONTEXT.local.md` instead and asks you
@@ -24,8 +24,8 @@ to ignore it.
 
 | Section | Contents |
 | --- | --- |
-| Header | Journey, impact, where the current state came from, platform and SDK, span delivery (Sentry SDK or OpenTelemetry over OTLP), signals, owner |
-| 0. Instructions | Rules for the implementing agent: only the numbered requirements, exact names, listed APIs only |
+| Header | Journey, impact, where the current state came from, platform and SDK, span delivery (Sentry SDK or OpenTelemetry over OTLP), signals, sampling, effects and sandbox, owner |
+| 0. Instructions | Rules for whoever implements it: only the numbered requirements, exact names, listed APIs only, changes that do not alter behavior, tests and owner review |
 | 1. Why this journey | The consequence if it breaks, and the questions it answers, in your order |
 | 2. Spans | Each span, its step and whether it is present or missing |
 | 3. Attributes | Each attribute, its type, role and allowed values |
@@ -33,9 +33,15 @@ to ignore it.
 | 4. Requirements | One per missing item, each naming the questions it answers |
 | 5. SDK reference | The exact calls for your platform, taken from Sentry's current docs or the OpenTelemetry APIs already in your code |
 | 6. Do not use | Deprecated APIs and what replaces them |
-| 7. Acceptance criteria | One query per question |
+| 7. Acceptance criteria | One query per question, and how to verify (sandbox only, including a failing path) |
 | 8. Out of scope | What the change must not touch |
 | 9. Open questions | Everything you did not settle, never guessed |
+| 10. Dashboard plan | Optional: the dashboard, saved queries and monitors to create, as a proposal |
+
+Every spec also asks for one constant attribute, `journey.instrumented_by` set to
+`sentry-instrument-journeys`, as its last requirement. It records how the journey was
+instrumented and holds nothing from your application. Delete that requirement to leave it
+out.
 
 ## The journey model
 
@@ -79,6 +85,8 @@ become requirements.
 | J16 | No name or value is one Sentry's data scrubbing would remove |
 | J17 | Failures reach Issues, grouped by coded reason |
 | J18, J19 | Failure logs and journey metrics, when you chose them |
+| J20 | Runs that cross traces are sampled together, or the sample rate is 100% |
+| J21 | The outcome is set where the result is decided, and every way a run can end sets one |
 
 ## Naming rules
 
@@ -90,19 +98,21 @@ become requirements.
   avoids them: `signin.outcome`, not `password_signin.outcome`.
 - Span names stay generic. IDs, URLs and messages go in attributes.
 
-## In Sentry
+## The plan for Sentry
 
-Only with your approval, after you have seen the plan:
+Section 10 of the spec proposes these. The skill creates none of them; your team does, when
+they want to:
 
 | Object | Contents |
 | --- | --- |
 | Dashboard | One widget per question in your order, plus route health and open issues from your existing data |
 | Saved queries | One Explore query per question |
-| Monitors | Created through `sentry-create-alert`, with starting thresholds from your baseline and routing to the owner |
+| Monitors | Created by your team through `sentry-create-alert`, with starting thresholds from your baseline and routing to the owner |
 
 ## Data handling
 
 - The skill runs inside your coding agent. Your code is read by that agent's model, under
   your agreement with its provider.
 - Sentry data is read through the Sentry MCP server, with your own Sentry sign-in.
-- Nothing is sent anywhere else by the skill.
+- Nothing is sent anywhere else by the skill. It reads your code and Sentry data and
+  writes files in `.agents/journeys/`; it never changes your code or anything in Sentry.

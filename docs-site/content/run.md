@@ -1,6 +1,6 @@
 ---
 title: Run it
-description: What to ask, what the agent asks you at each step, and how to answer — from first prompt to a verified journey and dashboard.
+description: What to ask, what the agent asks you at each step, and how to answer — from first prompt to a finished spec.
 order: 3
 ---
 
@@ -11,7 +11,7 @@ asks you for the decisions only you can make.
 
 <video class="walkthrough" controls preload="metadata" poster="/media/run-walkthrough-poster.jpg" src="/media/run-walkthrough.mp4" aria-label="Walkthrough of a Run it session, from the first prompt to a dashboard"></video>
 
-*Walkthrough (about two minutes and twenty seconds, no sound): installing the skill, then the steps below on an illustrative app. The repository, file names and numbers are made up. The install commands are the ones on the [Install](/install) page.*
+*Walkthrough (about two minutes and twenty seconds, no sound): installing the skill, then the steps below on an illustrative app. The repository, file names and numbers are made up. The install commands are the ones on the [Install](/install) page. The last scenes show a team implementing the spec and building the dashboard: the skill itself stops at the spec.*
 
 ## Start
 
@@ -21,7 +21,7 @@ Open your agent in the application's folder and ask one of these:
 | --- | --- |
 | Help choosing what to track | `Which user flows in this app should we track in Sentry?` |
 | One journey you already know | `Instrument our checkout so we can see where it fails` |
-| To continue earlier work | `Implement the sign-up journey spec` |
+| To continue earlier work | `Refine the sign-up journey spec` |
 
 ## What the agent asks, and how to answer
 
@@ -81,17 +81,13 @@ The agent shows what your existing data says about each journey, then writes the
 the spec to `.agents/journeys/`. Read the brief first: it is the short version. Check the
 open questions at the end of the spec.
 
-### 7. Implement and verify
+### 7. Hand over the spec
 
-Ask the agent to implement one journey per session. It implements only the numbered
-requirements, lists where each one went, then runs the journey — including a failing path
-— and confirms the spans, outcome and any logs, metrics or issues arrived in Sentry.
-
-### 8. Dashboard, saved queries, monitors
-
-The agent offers a dashboard with one widget per question, saved queries, and monitors
-with thresholds based on your baseline. It shows exactly what it will create and waits for
-your yes. Alerts are handed to the `sentry-create-alert` skill.
+The skill stops here. Nothing has been implemented, run or created in Sentry. Give the
+spec to your engineers: they implement the numbered requirements and check them with the
+spec's "How to verify", which uses a sandbox only. If you want a dashboard, saved queries
+and monitors, the spec's section 10 plans them, and your team creates them (monitors
+through the `sentry-create-alert` skill).
 
 ## Tips
 
@@ -102,5 +98,5 @@ your yes. Alerts are handed to the `sentry-create-alert` skill.
   run the skill.
 - **Existing specs are re-checked.** Specs already in `.agents/journeys/` are treated as
   earlier work to verify against the current code, not as instructions.
-- **Review the change like any other.** The agent follows your normal commit and pull
-  request workflow and does not push unless you ask.
+- **The spec is the whole output.** The agent never touches your code. Review the
+  implementation like any other change, in your normal pull request workflow.
