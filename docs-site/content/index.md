@@ -13,9 +13,9 @@ ended, why it failed, and what it was worth.
 
 Automatic instrumentation records requests and queries. It does not know where a checkout
 starts, which steps it has, or whether it succeeded. This skill specifies that layer, in your
-own coding agent, through a conversation with you. It stops at the spec: your engineers
-implement it. The skill never changes your code, runs your application or creates anything
-in Sentry.
+own coding agent, through a conversation with you. It stops at the spec: your engineers,
+or your own coding agent pointed at the spec file, implement it. The skill never changes
+your code or runs your application. If you ask, it can create the dashboard in Sentry.
 
 ## What you get
 
@@ -25,7 +25,7 @@ For each journey you choose:
 | --- | --- |
 | A brief | One page for the people who asked: what Sentry shows about the journey today, the questions you will be able to answer, and the query for each. No code. |
 | A spec | The instrumentation requirements, each traced to one of your questions, written for whoever implements it, with how to verify it. |
-| A dashboard plan | Optional, inside the spec: the dashboard, saved queries and monitors for your questions. Your team creates them; the skill creates nothing in Sentry. |
+| A dashboard plan | Optional, inside the spec: the dashboard, saved queries and monitors for your questions. The skill creates only the dashboard, and only if you ask; your team creates the rest. |
 
 The files live in `.agents/journeys/` in your repository, next to a context file that
 records your goals and decisions for the next run.
@@ -46,8 +46,8 @@ reading, checking and writing of the files.
 4. **Baseline.** It reports what your existing Sentry data says about each journey —
    volume, failure rate, latency, open issues — and what it cannot tell you.
 5. **Brief and spec.** It writes both, with only what is missing.
-6. **Hand over.** The skill stops at the spec. Your engineers implement it and, if you
-   want, create the dashboard from the plan in the spec.
+6. **Hand over.** If you ask, it creates the dashboard from the plan. Then it stops at
+   the spec: your engineers, or your own agent pointed at the spec file, implement it.
 
 Impact levels mean:
 
