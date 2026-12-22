@@ -102,7 +102,9 @@ The page lists the candidates. Set an impact level on up to 3; the rest are skip
 | normal | fix in the normal course of work |
 
 Select a journey to see its steps and what the spec will require; untick a step to leave
-it out. The page does not modify code.
+it out. For each journey you keep, say what you want to be able to answer (ranked, one per line,
+starter ids Q1 to Q8 or your own words) and which signals you do not want. See `MANUAL.md` §4.
+The page does not modify code.
 
 `sentry-cex review --agent` writes `ce-work/REVIEW-TASK.md`. Give it to your coding agent
 (`@ce-work/REVIEW-TASK.md` in Cursor). The agent lists the candidates, asks for your
@@ -122,8 +124,9 @@ sentry-cex report
 ```
 
 Writes working files under `ce-work/` (gap, profile, `*-SPEC.md`, `*-WHY.md`,
-`EXPLORE.md`) and copies **only** `*-SPEC.md` to **`.agents/journeys/`**
-(tracked). Also scaffolds, if missing:
+`EXPLORE.md`) and copies the contract to **`.agents/journeys/`** (tracked):
+`*-SPEC.md`, `*-BRIEF.md`, `*-HANDOFF.md`, `*-DASHBOARD.json` (a plan; nothing is created in
+Sentry) and, if absent, `CONTEXT.md`. `*-WHY.md` is never copied. Also scaffolds, if missing:
 
 - a short pointer in `AGENTS.md`
 - `.cursor/rules/sentry-journeys.mdc`
@@ -154,11 +157,15 @@ Rules:
 - Read the whole spec first. Implement only the numbered requirements in §4.
 - Do not touch spans or attributes the spec marks as present.
 - Use exactly the span names and attribute keys in the spec. Do not invent names.
-- Use only the Sentry APIs in §5. Never the APIs in §6. A requirement may also ask for a Sentry issue, structured log, or Application Metric — those are companions to a missing span attribute, not a replacement.
+- Use only the Sentry APIs in §5. Never the APIs in §6. A requirement may also ask for a Sentry issue, structured log, or Application Metric, each tied to a question you asked. They do not replace the span attribute.
 - Do not read or implement from *-WHY.md or ce-work/.
 - If a required span has no clear location in this repo, stop and ask. Do not guess.
 - When done, list each §4 requirement with file:line where you implemented it.
 ```
+
+Or paste `.agents/journeys/checkout-HANDOFF.md` instead: it carries these rules, tells the
+agent to follow the repository's own guidance where it conflicts with how to do the work, to
+verify each cited file and line, and to stop on anything marked `NEEDS CLARIFICATION`.
 
 **Claude Code / Codex / other CLI agents**
 
