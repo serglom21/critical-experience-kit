@@ -33,41 +33,21 @@ python3 -m unittest discover -s . -p 'test_*.py'
 
 ## Against a real org, via the Sentry MCP
 
-The selection step happens in-session: ask the SE which org and projects, then run the two queries and hand the result to the tooling.
-
-**1. Pick the scope.** `find_organizations()` lists orgs with their `regionUrl` (`https://us.sentry.io` or `https://de.sentry.io` — that's the `--host`), and `find_projects(organizationSlug=...)` lists projects. Or, without the MCP:
+Sign in once, then snapshot. The CLI makes no direct REST calls.
 
 ```bash
-python3 sentry_source.py --org acme --token $SENTRY_AUTH_TOKEN --list-projects
-```
-
-**2. Pull the two span queries** with the MCP and concatenate them into one JSON file:
-
-```
-# names — what journey steps are matched against
-search_events(organizationSlug='acme', dataset='spans',
-              fields=['span.description','count()'], sort='-count()',
-              period='30d', limit=100)
-
-# ops — what the automatic-vs-custom classification is built on
-search_events(organizationSlug='acme', dataset='spans',
-              fields=['span.op','count()'], sort='-count()',
-              period='30d', limit=50)
-```
-
-**3. Snapshot, profile, analyze.**
-
-```bash
-python3 sentry_source.py --org acme --token $SENTRY_AUTH_TOKEN \
-  --host https://us.sentry.io --project frontend --project api \
-  --stats-period 30d --traces-sample-rate 0.25 \
-  --from-mcp mcp-spans.json --out observed.json
+sentry-cex login
+sentry-cex snapshot --org acme --list-projects            # choose a scope
+python3 sentry_source.py --org acme --project web --term checkout \
+  --stats-period 30d --traces-sample-rate 0.25 --out observed.json
 
 python3 instrumentation_profile.py --observed observed.json --gap gap.json --out-md profile.md
 python3 analyze.py --resolved resolved.json --observed observed.json --out-md gap-report.md
 ```
 
-`--project` takes slugs or numeric ids and resolves slugs for you. Attributes come from the documented endpoint scoped to those projects; span names and ops come from the MCP.
+It runs `search_traces` for span names and ops, `search_attributes` for the attribute listing and
+once per `--term`, and `find_projects` for `--list-projects`. Or have your own agent run the same
+calls (see `ce-work/SENTRY-MCP.md`), save the results, and pass `--from-mcp mcp-spans.json`.
 
 ## Automatic vs custom: what the service is actually sending
 
@@ -97,19 +77,12 @@ Live `demo` org result: 10 automatic families (24.5M UI rendering spans, 1.8M HT
 
 `--include-unready` also analyzes journeys the intake resolver marked not-spec-ready. Useful early: a journey missing its outcome role still has steps worth diffing.
 
-## The two data sources, and why they're treated differently
+## Where the data comes from
 
-**Attribute presence — public, documented, safe to depend on.**
-
-```
-GET /api/0/organizations/{org}/trace-items/attributes/?dataset=spans&statsPeriod=30d
-```
-
-Returns `key`, `attributeType`, and `attributeSource.source_type` — `sentry` for SDK-provided attributes, `user` for customer-defined ones. That last field is the whole gap analysis in one value: it separates what their SDK gives them from what they instrumented themselves. Scopes: `org:read`.
-
-**Span names and counts — not publicly documented.** The Discover & Performance API section contains no span query endpoint. `/organizations/{org}/events/?dataset=spans` is what Trace Explorer and the MCP call, but its absence from the public reference makes it an unstable contract. `sentry_source.py` implements it behind `--unsafe-span-query` with a warning; the supported path is `--from-mcp`.
-
-Hence the fixture: the analyzer is fully testable with no credentials and no dependency on an undocumented endpoint.
+`search_attributes` returns each attribute's `source`: `sentry` for SDK-provided attributes, `user`
+for customer-defined ones. That field is the whole gap analysis in one value: it separates what
+their SDK gives them from what they instrumented themselves. `search_traces` returns span names and
+counts. The analyzer is fully testable with fixtures, no login needed.
 
 ## What it finds
 

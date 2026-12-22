@@ -22,7 +22,8 @@ Full docs, including what each mode sends: https://ce-docs.sentry.dev
 | `sentry-cex discover --explorer task` | your source (dependencies, build output, secrets skipped) | `ce-work/` only | none |
 | `sentry-cex discover` with a proxy token | your source | `ce-work/` only | **code excerpts the model reads** go to the model provider via the proxy |
 | `sentry-cex discover --explorer heuristic` | your source | `ce-work/` only | none |
-| `sentry-cex discover --sentry`, `sentry-cex snapshot` | Sentry API | `ce-work/` | Sentry (needs `SENTRY_AUTH_TOKEN`) |
+| `sentry-cex discover --sentry`, `sentry-cex snapshot` | Sentry, through the Sentry MCP (read-only) | `ce-work/` | Sentry MCP (needs `sentry-cex login`) |
+| `sentry-cex dashboards push` | your `.agents/journeys/*-DASHBOARD.json` | those files, and a dashboard in Sentry once you say yes | Sentry MCP (write access to dashboards) |
 | `sentry-cex review` | `ce-work/journeys.yaml` | that YAML + `.reviewed` | localhost only |
 | `sentry-cex report` | `ce-work/` | `ce-work/` plus tracked `.agents/journeys/` | none |
 | `sentry-cex local` | drives *your* command | `ce-work/` | localhost collector only |
@@ -73,16 +74,16 @@ export SENTRY_PROJECT=backend         # optional
 sentry-cex discover                           # writes ce-work/SENTRY-MCP.md
 ```
 
-Give `ce-work/SENTRY-MCP.md` to your agent. It reads span names and attributes through
-the MCP, saves them to `ce-work/mcp-spans.json`, and runs the `sentry-cex snapshot … --merge-into`
-command that adds them to `ce-work/`.
+Sign in once: `sentry-cex login` opens your browser and keeps the login in your user config
+directory (never in the repo). Then `sentry-cex discover` reads span names and attributes through
+the Sentry MCP. No token to create or paste.
 
-Or with an auth token, which needs no agent step but reads attributes only:
-`export SENTRY_AUTH_TOKEN=sntryu_...` (User Settings > Personal Tokens, scope `org:read`)
-before `sentry-cex discover`. Organization tokens (`sntrys_...`) only have `org:ci` and do not work.
+No login, or your policy keeps the CLI off Sentry? Give `ce-work/SENTRY-MCP.md` to your coding
+agent. It reads the same data through its own MCP connection, saves it to `ce-work/mcp-spans.json`,
+and runs the `sentry-cex snapshot ... --merge-into` command that adds it here.
 
 With `SENTRY_ORG` set, `sentry-cex discover` uses Sentry without asking (`--no-sentry` skips it).
-Requests to Sentry are read-only and the token is never written to disk. Full steps:
+Reads are read-only. `sentry-cex logout` forgets the login. Full steps:
 https://ce-docs.sentry.dev/discovery#connect-sentry
 
 ## 2. Review journeys

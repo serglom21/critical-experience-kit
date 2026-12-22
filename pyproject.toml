@@ -41,7 +41,7 @@ Documentation = "CUSTOMER.md"
 py-modules = ["cli"]
 include-package-data = true
 packages = [
-  "intake", "gap", "spec", "registry_gen", "eval", "eval.runtime", "warden_skill",
+  "intake", "gap", "spec", "registry_gen", "eval", "eval.runtime", "warden_skill", "sentry_mcp",
 ]
 
 [tool.setuptools.package-dir]

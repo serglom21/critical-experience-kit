@@ -13,8 +13,7 @@ Deliberately tiny.
 | Python 3.10+ stdlib | everywhere | yes |
 | **PyYAML** | `intake` (YAML candidate files), `registry_gen/validate.py` | yes for YAML input; JSON works without it |
 | **jsonschema** | `registry_gen/validate.py` | optional — degrades to structural checks |
-| **Sentry API** — `GET /trace-items/attributes/` | `gap/sentry_source.py` | only for live runs; fixtures work offline |
-| **Sentry MCP** — `search_events` | span names + ops for live runs | only for live runs |
+| **Sentry MCP** — `search_traces`, `search_attributes`, `find_projects`, `create_dashboard` | `sentry_mcp/`, `gap/sentry_source.py` | only for live runs and `dashboards push`; fixtures work offline |
 | **OTel Weaver** (Rust binary) | consumes `registry_gen/out/` | optional — nothing here calls it |
 | **Warden** (`@sentry/warden`) | loads `warden-skill/` in the customer's CI | customer-side only |
 
@@ -73,8 +72,7 @@ The critical finding, from `weaver_live_check/src/live_checker.rs`: **live-check
 
 **Sentry's API and conventions.**
 
-- `GET /trace-items/attributes/?dataset=spans` — public, documented, stable. `attributeSource.source_type` (`sentry` vs `user`) is the automatic-vs-custom discriminator the whole profile rests on.
-- The **undocumented** span query. `/organizations/{org}/events/?dataset=spans` is what Trace Explorer and the MCP call but is absent from the public reference, so it's fenced behind `--unsafe-span-query` with a warning and the MCP is the supported path.
+- **Sentry MCP** `search_attributes` — `source` (`sentry` vs `user`) is the automatic-vs-custom discriminator the whole profile rests on. `search_traces` gives span names and ops. The CLI reads only through the MCP (no direct REST calls), so it never depends on the undocumented span endpoint.
 - `develop.sentry.dev` **span operation vocabulary** — the `AUTO_FAMILIES` table in the profile classifier.
 - `getsentry/sentry-conventions` — naming policy (attributes MUST be namespaced, dots as separators, `snake_case`, namespace first, OTel alignment preferred) and the source for the collision check. Also the reason the kit stays unprefixed: `cart.value` already satisfies "namespaced," and no `cart.*` / `checkout.*` / `order.*` / `payment.*` attributes exist in the registry today.
 - **SDK v10 API surface** — §5 and §6 of the generated spec, including the do-not-use table.

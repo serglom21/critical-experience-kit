@@ -26,7 +26,9 @@ copy of the logic to drift.
     sentry-cex signals --repo . --brief ce-work/signals.md     # the language-agnostic evidence brief
     sentry-cex intake  --discovered ce-work/journeys.yaml --out-json ce-work/resolved.json
     sentry-cex local   --resolved ce-work/resolved.json --drive 'npm run e2e'
-    sentry-cex snapshot --org acme --token $SENTRY_AUTH_TOKEN --out ce-work/observed.json
+    sentry-cex login                       # sign in to the Sentry MCP (browser, once)
+    sentry-cex snapshot --org acme --out ce-work/observed.json
+    sentry-cex dashboards push --org acme --project web --all-environments   # create the planned dashboards
     sentry-cex gap     --resolved ce-work/resolved.json --observed ce-work/observed.json
     sentry-cex profile --observed ce-work/observed.json
     sentry-cex spec    --resolved ce-work/resolved.json --gap ce-work/gap.json --out-dir ce-work/specs --rubric
@@ -226,11 +228,15 @@ def cmd_doctor(argv: list[str]) -> int:
         "`sentry-cex runtime` (the bundled demo only — `sentry-cex local` does not need it)",
         f"npm install --prefix {fixture}")
 
-    tok = os.environ.get("SENTRY_AUTH_TOKEN")
-    add("SENTRY_AUTH_TOKEN", None if not tok else True,
-        "set" if tok else "not set",
-        "live Sentry data in `sentry-cex discover` and `sentry-cex snapshot` (personal token, org:read)",
-        "export SENTRY_AUTH_TOKEN=...")
+    sys.path.insert(0, str(KIT))
+    from sentry_mcp import client as _mc, store as _st  # noqa: WPS433
+    url = _mc.mcp_url()
+    signed = bool(os.environ.get(_mc.TOKEN_ENV) or _st.load(url))
+    add("Sentry MCP login", None if not signed else True,
+        "signed in" if signed else "not signed in",
+        "live Sentry data in `sentry-cex discover` and `sentry-cex snapshot`, and "
+        "`sentry-cex dashboards push`",
+        "sentry-cex login")
 
     weaver = shutil.which("weaver")
     add("weaver", None if not weaver else True,
@@ -390,8 +396,8 @@ like a path never instrumented.
 ## 4. Or measure a live org instead
 
 ```bash
-export SENTRY_AUTH_TOKEN=...      # needs org:read
-sentry-cex snapshot --org YOUR_ORG --host https://us.sentry.io --project YOUR_PROJECT \\
+sentry-cex login                  # once; opens your browser
+sentry-cex snapshot --org YOUR_ORG --project YOUR_PROJECT \\
   --stats-period 30d --traces-sample-rate 1.0 --out observed.json
 sentry-cex gap --resolved resolved.json --observed observed.json --out-md gap.md --out-json gap.json
 ```
@@ -599,18 +605,22 @@ def cmd_local(argv: list[str]) -> int:
 # --------------------------------------------------------------------------
 
 
+def _signed_in(mcp_url: str | None) -> bool:
+    sys.path.insert(0, str(KIT))
+    from sentry_mcp import client as mc, store  # noqa: WPS433
+    return bool(os.environ.get(mc.TOKEN_ENV) or store.load(mc.mcp_url(mcp_url)))
+
+
 def _maybe_live_sentry(args: argparse.Namespace, work: Path, observed: Path) -> int:
     """Optional overlay of live org data onto the scan's observed.json.
 
-    Two sources, either enough: the Sentry MCP (span names, ops and attributes, saved
-    by the customer's agent from SENTRY-MCP.md) and the documented attributes API
-    (needs SENTRY_AUTH_TOKEN). Never enables --unsafe-span-query.
+    Read through the Sentry MCP, signed in with `sentry-cex login`. Order of use: results
+    you point at with --from-mcp, then a live read when signed in, then a results file your
+    agent already saved (ce-work/mcp-spans.json), then a task for your agent.
 
-    SENTRY_ORG (or --org) turns it on without a prompt: people who connected Sentry
-    used to be asked again, or skipped it in scripts. With no token and no saved MCP
+    SENTRY_ORG (or --org) turns it on without a prompt. With no login and no saved MCP
     file, discover writes the agent's task and keeps the scan.
     """
-    token = args.token or os.environ.get("SENTRY_AUTH_TOKEN")
     org = args.org or os.environ.get("SENTRY_ORG")
     project = getattr(args, "project", None) or os.environ.get("SENTRY_PROJECT") or None
     if args.no_sentry:
@@ -625,43 +635,39 @@ def _maybe_live_sentry(args: argparse.Namespace, work: Path, observed: Path) -> 
         except EOFError:
             pass
 
+    saved = work / "mcp-spans.json"
     mcp = args.from_mcp
-    if mcp is None:
-        candidate = work / "mcp-spans.json"
-        mcp = candidate if candidate.is_file() else None
+    live = mcp is None and _signed_in(args.mcp_url)
+    if mcp is None and not live and saved.is_file():
+        mcp = saved
 
     sys.path.insert(0, str(KIT / "spec"))
-    from publish import write_mcp_prompt, _shown  # noqa: WPS433
+    from publish import write_mcp_prompt, _shown, journey_terms  # noqa: WPS433
     task = _shown(write_mcp_prompt(work, org, project))
 
     if not org:
         print(f"sentry: no org. Set SENTRY_ORG (or --org). Wrote {task} for later.",
               file=sys.stderr)
-        return 0 if not token else 1
-    if not token and not mcp:
-        print(f"sentry: give {task} to your coding agent with the Sentry MCP connected. "
-              "It saves Sentry data and runs the command that adds it here. "
-              "(Or set SENTRY_AUTH_TOKEN for attributes without the agent.) "
+        return 0
+    if not live and not mcp:
+        print("sentry: not signed in. Run `sentry-cex login` and discover again, or give "
+              f"{task} to your coding agent with the Sentry MCP connected. "
               "Continuing with the source scan.", file=sys.stderr)
         return 0
-    used = " + ".join(x for x in ("Sentry MCP results" if mcp else "",
-                                  "SENTRY_AUTH_TOKEN" if token else "") if x)
-    print(f"sentry: reading {org}{'/' + project if project else ''} via {used} "
+    print(f"sentry: reading {org}{'/' + project if project else ''} via "
+          f"{'the Sentry MCP (signed in)' if live else 'saved MCP results'} "
           "(--no-sentry skips)", file=sys.stderr)
 
-    # Token stays in the environment — never argv, never a file, never git.
-    if args.token:
-        os.environ["SENTRY_AUTH_TOKEN"] = args.token
     snap_argv = ["--org", org, "--merge-into", str(observed)]
     if project:
         snap_argv += ["--project", project]
-    if args.host:
-        snap_argv += ["--host", args.host]
-    if mcp:
-        snap_argv += ["--from-mcp", str(mcp)]
+    if live:
+        if args.mcp_url:
+            snap_argv += ["--mcp-url", args.mcp_url]
+        for t in journey_terms(work):
+            snap_argv += ["--term", t]
     else:
-        print(f"note: span names stay from the source scan. For span names seen in Sentry, "
-              f"follow {task}.", file=sys.stderr)
+        snap_argv += ["--from-mcp", str(mcp)]
     if delegate(STAGES["snapshot"], snap_argv) != 0:
         print("warning: reading Sentry failed; keeping the source scan.", file=sys.stderr)
     return 0
@@ -696,9 +702,8 @@ def cmd_discover(argv: list[str]) -> int:
                     help="Do not read live Sentry data.")
     ap.add_argument("--org", help="Sentry org slug. Or set SENTRY_ORG.")
     ap.add_argument("--project", help="Sentry project slug or id. Or set SENTRY_PROJECT.")
-    ap.add_argument("--host", help="Sentry API host. Default: the org's region; "
-                                   "SENTRY_URL for self-hosted.")
-    ap.add_argument("--token", help="Or set SENTRY_AUTH_TOKEN (org:read). Never written to disk.")
+    ap.add_argument("--mcp-url", help="Sentry MCP URL. Default: SENTRY_MCP_URL or "
+                                      "https://mcp.sentry.dev/mcp.")
     ap.add_argument("--from-mcp", type=Path,
                     help="Saved Sentry MCP results (default: ce-work/mcp-spans.json if present).")
     args = ap.parse_args(argv)
@@ -912,6 +917,104 @@ def cmd_report(argv: list[str]) -> int:
 # --------------------------------------------------------------------------
 
 
+# --------------------------------------------------------------------------
+# login / logout / whoami / dashboards: the Sentry MCP
+# --------------------------------------------------------------------------
+
+
+def _mcp_parser(prog: str, desc: str) -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog=f"sentry-cex {prog}", description=desc)
+    ap.add_argument("--mcp-url", help="Sentry MCP URL. Default: SENTRY_MCP_URL or "
+                                      "https://mcp.sentry.dev/mcp (self-hosted: your own).")
+    return ap
+
+
+def cmd_login(argv: list[str]) -> int:
+    ap = _mcp_parser("login", "Sign in to the Sentry MCP in your browser. The login is kept "
+                              "in your user config directory (mode 0600), never in the repo.")
+    ap.add_argument("--no-browser", action="store_true",
+                    help="Print the sign-in URL instead of opening it.")
+    args = ap.parse_args(argv)
+    sys.path.insert(0, str(KIT))
+    from sentry_mcp import client as mc, oauth, store  # noqa: WPS433
+    url = mc.mcp_url(args.mcp_url)
+    try:
+        oauth.login(url, open_browser=not args.no_browser,
+                    say=lambda m: print(m, file=sys.stderr))
+    except oauth.OAuthError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"signed in to {url} (saved to {store.path()})", file=sys.stderr)
+    return 0
+
+
+def cmd_logout(argv: list[str]) -> int:
+    _mcp_parser("logout", "Forget the saved Sentry MCP login.").parse_args(argv)
+    sys.path.insert(0, str(KIT))
+    from sentry_mcp import store  # noqa: WPS433
+    print("signed out" if store.clear() else "no saved login", file=sys.stderr)
+    return 0
+
+
+def cmd_whoami(argv: list[str]) -> int:
+    ap = _mcp_parser("whoami", "Show which Sentry user the saved login is.")
+    args = ap.parse_args(argv)
+    sys.path.insert(0, str(KIT))
+    from sentry_mcp import McpClient, McpError  # noqa: WPS433
+    try:
+        res = McpClient(args.mcp_url).call("whoami", {})
+    except McpError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(res.get("text") if isinstance(res, dict) and "text" in res
+          else json.dumps(res, indent=2))
+    return 0
+
+
+def cmd_dashboards(argv: list[str]) -> int:
+    ap = _mcp_parser("dashboards", "Create the planned journey dashboards in Sentry, "
+                                   "through the MCP. Subcommand: push.")
+    ap.add_argument("action", choices=["push"])
+    ap.add_argument("--repo", default=".", help="Service root with .agents/journeys/.")
+    ap.add_argument("--org", help="Organization slug. Or set SENTRY_ORG.")
+    ap.add_argument("--project", action="append", default=[],
+                    help="Project slug the dashboard is scoped to (repeatable).")
+    ap.add_argument("--env", action="append", default=[], metavar="NAME",
+                    help="Environment to scope to (repeatable).")
+    ap.add_argument("--all-environments", action="store_true",
+                    help="Scope to every environment. Required if no --env.")
+    ap.add_argument("--journey", action="append", default=[], metavar="ID",
+                    help="Only this journey id (repeatable).")
+    ap.add_argument("--yes", action="store_true", help="Do not ask before creating.")
+    ap.add_argument("--dry-run", action="store_true", help="Show what would be created; call nothing.")
+    args = ap.parse_args(argv)
+
+    org = args.org or os.environ.get("SENTRY_ORG")
+    if not org:
+        print("error: pass --org (or set SENTRY_ORG).", file=sys.stderr)
+        return 1
+    sys.path.insert(0, str(KIT))
+    from sentry_mcp import McpClient, McpAuthRequired  # noqa: WPS433
+    from sentry_mcp import dash  # noqa: WPS433
+
+    def confirm(question: str) -> bool:
+        if args.yes:
+            return True
+        if not sys.stdin.isatty():
+            print("error: not a terminal; pass --yes to create without asking.", file=sys.stderr)
+            return False
+        return prompt_yes(question)
+
+    c = McpClient(args.mcp_url)
+    try:
+        return dash.push(resolve_path(args.repo), c, org, projects=args.project, envs=args.env,
+                         all_envs=args.all_environments, confirm=confirm, only=args.journey or None,
+                         dry_run=args.dry_run, say=lambda m: print(m, file=sys.stderr))
+    except McpAuthRequired as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
 BUILTINS = {
     "doctor": cmd_doctor,
     "init": cmd_init,
@@ -919,6 +1022,10 @@ BUILTINS = {
     "discover": cmd_discover,
     "review": cmd_review,
     "report": cmd_report,
+    "login": cmd_login,
+    "logout": cmd_logout,
+    "whoami": cmd_whoami,
+    "dashboards": cmd_dashboards,
 }
 
 
