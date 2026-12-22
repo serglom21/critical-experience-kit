@@ -491,12 +491,12 @@ def render_markdown(gaps: list[JourneyGap], obs: Observed, skipped: list[dict]) 
         A("> **Source-derived, not observed.** This reflects instrumentation that was "
           "*written*, from a static code scan. It cannot show whether the code runs, "
           "how often, or what a value's runtime type is — so extent is suppressed "
-          "rather than fabricated. Run `ce local` once the service emits to confirm "
+          "rather than fabricated. Run `sentry-cex local` once the service emits to confirm "
           "these spans execute.\n")
         if obs.sdk and not obs.sdk.get("any_sdk_present"):
             A("> **No Sentry SDK found in the scanned source.** Every journey below is "
               "necessarily absent. The spec needs to include SDK install and "
-              "initialisation — generate it with `ce spec --include-absent`.\n")
+              "initialisation — generate it with `sentry-cex spec --include-absent`.\n")
         elif obs.sdk and not obs.sdk.get("any_sdk_initialised"):
             A("> **SDK imported but no `init(...)` found.** Initialisation may live in "
               "config or a framework hook — confirm before treating this as a gap.\n")

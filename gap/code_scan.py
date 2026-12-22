@@ -5,14 +5,14 @@ Static code scan → `observed.json`. The path for services with no live telemet
 Three starting states have to work equally well, and only one of them has spans
 to read:
 
-  A. Sentry installed, no journey coverage    → telemetry works; use `ce local`
+  A. Sentry installed, no journey coverage    → telemetry works; use `sentry-cex local`
   B. **Sentry not installed at all**          → no telemetry exists. This.
   C. Some custom instrumentation, improvable  → either; this shows intent even
                                                 where a path never got exercised
 
 For B and C, the source is the only evidence available. This produces the same
-`observed.json` shape the rest of the pipeline consumes, so `ce gap`,
-`ce profile`, and `ce spec` all work unchanged — with provenance stamped so
+`observed.json` shape the rest of the pipeline consumes, so `sentry-cex gap`,
+`sentry-cex profile`, and `sentry-cex spec` all work unchanged — with provenance stamped so
 nobody mistakes intent for behaviour.
 
 **What this can and cannot tell you.** It sees instrumentation that was *written*.
@@ -26,8 +26,8 @@ detected separately, so "no SDK anywhere" is reported as a finding rather than a
 zero coverage — those need different conversations.
 
 Usage:
-    ce scan --repo /path/to/service --out observed.json
-    ce scan --repo . --out observed.json --org acme --journey-prefix checkout
+    sentry-cex scan --repo /path/to/service --out observed.json
+    sentry-cex scan --repo . --out observed.json --org acme --journey-prefix checkout
 """
 
 from __future__ import annotations
@@ -282,7 +282,7 @@ def build(root: Path, org: str) -> dict:
             "attributeSource": "HEURISTIC (namespace prefix)",
             "source_languages": "file suffixes walked, excluding SKIP_DIRS — used by "
                                 "spec generation when no SDK is installed (State B)",
-            "next": "run `ce local` once the service emits, to confirm these spans "
+            "next": "run `sentry-cex local` once the service emits, to confirm these spans "
                     "actually execute and to resolve value types",
         },
         "unprovable_types": unprovable,
@@ -316,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
             print("No Sentry SDK found in this repo.\n"
                   "  This is state B: nothing to validate against telemetry. The journey "
                   "spec will need to include SDK install and init.\n"
-                  "  `ce spec --include-absent` generates it anyway.", file=sys.stderr)
+                  "  `sentry-cex spec --include-absent` generates it anyway.", file=sys.stderr)
         elif not sdk["any_sdk_initialised"]:
             print("Sentry SDK is imported but no `init(...)` call was found — "
                   "check whether initialisation lives in config or a framework hook.",
@@ -328,7 +328,7 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         if doc["unprovable_types"]:
             print(f"note: {len(doc['unprovable_types'])} attribute type(s) not provable "
-                  "from source — confirm with `ce local`: "
+                  "from source — confirm with `sentry-cex local`: "
                   + ", ".join(doc["unprovable_types"][:5]), file=sys.stderr)
     return 0
 

@@ -1,4 +1,4 @@
-# `ce` — handoff
+# `sentry-cex` — handoff
 
 Everything needed to pick this up cold: what it is, why it is shaped this way,
 what has been verified against reality, what broke and why, and what is missing.
@@ -30,12 +30,12 @@ grounds that non-frontier models write instrumentation badly.
 The constraint is not model quality. It is **context locality**.
 
 Even a frontier model cannot instrument code it cannot see, and the SE often
-does not have the customer's repo. So the customer runs `ce` *in their tree*,
+does not have the customer's repo. So the customer runs `sentry-cex` *in their tree*,
 and the code-writing step still belongs on *their* machine, with *their* model —
 which their security team already approved. That is not a compromise; it is the
 correct architecture, and it makes the deliverable a **specification**.
 
-Everything follows from that. `ce` produces markdown, JSON, and YAML. It has never
+Everything follows from that. `sentry-cex` produces markdown, JSON, and YAML. It has never
 emitted a line of application code, and an audit confirms it: the only code-shaped
 content is the API reference in a generated spec, and that uses deliberate
 placeholders (`"<span name from §2>"`, `<key>`, `doWork()`).
@@ -78,32 +78,32 @@ script; `cli.py` only routes, so nothing has a second copy.
 
 Customer-run wrappers (from the service root):
 
-    ce discover → propose + scan + intake          (workdir: ce-work/)
-    ce review   → keep/drop + business_impact      (browser or --apply/--stamp)
-    ce report   → gap + profile + spec + publish   (ce-work/ + .agents/journeys/)
+    sentry-cex discover → propose + scan + intake          (workdir: ce-work/)
+    sentry-cex review   → keep/drop + business_impact      (browser or --apply/--stamp)
+    sentry-cex report   → gap + profile + spec + publish   (ce-work/ + .agents/journeys/)
 
 ```
-                     ┌─ ce propose ──┐  source → journey CANDIDATES
+                     ┌─ sentry-cex propose ──┐  source → journey CANDIDATES
                      │               │  (the producer for discovered:code)
-  ce init ───────────┤               │
-  (hand-authored)    └───────────────┴──→ ce intake ──→ resolved.json
+  sentry-cex init ───────────┤               │
+  (hand-authored)    └───────────────┴──→ sentry-cex intake ──→ resolved.json
                                               │
         ┌─────────────────────────────────────┤
         │                                     │
-   ce scan (source)                    ce local (live telemetry, local)
-   ce snapshot (live org)              ce runtime (bundled demo)
+   sentry-cex scan (source)                    sentry-cex local (live telemetry, local)
+   sentry-cex snapshot (live org)              sentry-cex runtime (bundled demo)
         │                                     │
         └────────────→ observed.json ←────────┘
                             │
-                      ce gap ──→ gap.json ──→ ce profile   (automatic vs custom)
-                            │            └──→ ce spec ──→ SPEC.md / WHY.md / RUBRIC.json
+                      sentry-cex gap ──→ gap.json ──→ sentry-cex profile   (automatic vs custom)
+                            │            └──→ sentry-cex spec ──→ SPEC.md / WHY.md / RUBRIC.json
                             │                                   │
-                      ce diff (baseline vs current)         ce grade / ce eval
+                      sentry-cex diff (baseline vs current)         sentry-cex grade / sentry-cex eval
                             │                                   │
                     "did it land, did anything regress"    "does the spec work"
 ```
 
-`ce registry` / `ce validate-registry` emit and check an OTel semconv registry from
+`sentry-cex registry` / `sentry-cex validate-registry` emit and check an OTel semconv registry from
 the same resolved journeys.
 
 ### Data contracts between stages
@@ -114,11 +114,11 @@ would not notice.
 
 | Artifact | Produced by | Consumed by | Key fields |
 | --- | --- | --- | --- |
-| `journeys.yaml` | `ce propose`, `ce init`, human | `ce intake` | `intake/schema/journey-candidate.schema.json` |
-| `resolved.json` | `ce intake` | `gap`, `spec`, `registry`, `local` | `id`, `name`, `excluded`, `spec_ready`, `blockers`, `roles{}` |
+| `journeys.yaml` | `sentry-cex propose`, `sentry-cex init`, human | `sentry-cex intake` | `intake/schema/journey-candidate.schema.json` |
+| `resolved.json` | `sentry-cex intake` | `gap`, `spec`, `registry`, `local` | `id`, `name`, `excluded`, `spec_ready`, `blockers`, `roles{}` |
 | `observed.json` | `scan`, `snapshot`, `local`, `collector` | `gap`, `profile` | `span_names[]`, `span_ops[]`, `span_pairs[]`, `attributes[]`, `_synthetic_counts`, `sdk{}`, `_provenance` |
-| `gap.json` | `ce gap` | `spec`, `diff` | `coverage_state`, `score`, `caps`, `findings[]`, `dark_segments` |
-| `RUBRIC.json` | `ce spec --rubric` | `ce grade`, `ce eval` | `requirements[]` with `check`, `guards[]` |
+| `gap.json` | `sentry-cex gap` | `spec`, `diff` | `coverage_state`, `score`, `caps`, `findings[]`, `dark_segments` |
+| `RUBRIC.json` | `sentry-cex spec --rubric` | `sentry-cex grade`, `sentry-cex eval` | `requirements[]` with `check`, `guards[]` |
 
 ### The three starting states
 
@@ -126,9 +126,9 @@ All must work; each was a separate bug once.
 
 | State | Service has | Entry point |
 | --- | --- | --- |
-| A | Sentry installed, no journey coverage | `ce local --drive` — profile reads *automatic only* |
-| B | No Sentry at all | `ce propose` + `ce scan`, then `ce spec --include-absent` |
-| C | Partial custom instrumentation | either; `ce spec` asks only for the delta, guards the rest |
+| A | Sentry installed, no journey coverage | `sentry-cex local --drive` — profile reads *automatic only* |
+| B | No Sentry at all | `sentry-cex propose` + `sentry-cex scan`, then `sentry-cex spec --include-absent` |
+| C | Partial custom instrumentation | either; `sentry-cex spec` asks only for the delta, guards the rest |
 
 ## 5. Verified external facts
 
@@ -212,7 +212,7 @@ thing. All have regression tests.
 | `gap/signals.py` | Sink presence, not density | Every dir "touched payments" because a regex matched the word; marketing sites ranked hot |
 | `gap/explore.py` | Corroboration credited "a `track()` call is in a cited file" | True of nearly every file, so every journey was `high` |
 | `gap/explore.py` | One shared common word corroborated | `api-access-toggle` corroborated "Create access tokens" |
-| `gap/explore.py` | Shared `organization.slug` correlation key | `ce intake` merged two journeys into one, silently |
+| `gap/explore.py` | Shared `organization.slug` correlation key | `sentry-cex intake` merged two journeys into one, silently |
 | `bench/score.py` | Prose such as `connect/disconnect` read as a path | Reported a hallucinated file that was never cited |
 | `cli.py` | Wrote `.ce-observed.json` to cwd | Litter in `git status` next to src/. Now: only under `ce-work/`, gitignored |
 | `pyproject.toml` | Declared `>=3.10` on an assumption | Locked out a managed 3.9 install for no reason |
@@ -253,10 +253,10 @@ inline, so a rename in `resolve.py`'s output would leave them all green.
 Ordered by how much they would matter to a customer.
 
 1. **The generated spec's API section is JS and Python.** Go still missing.
-2. **`ce grade` static analysis is JS/TS-only.** `ce local` and `ce gap` are
+2. **`sentry-cex grade` static analysis is JS/TS-only.** `sentry-cex local` and `sentry-cex gap` are
    language-agnostic; the authoring and grading side is not.
-3. **`ce propose` covers JS/TS and Python.** Go, Ruby, Java, .NET produce nothing — use
-   `ce explore` (any language). `ce discover` only gates on language for the heuristic.
+3. **`sentry-cex propose` covers JS/TS and Python.** Go, Ruby, Java, .NET produce nothing — use
+   `sentry-cex explore` (any language). `sentry-cex discover` only gates on language for the heuristic.
 4. **`weaver registry check` never run.** The binary was not installable in the
    build environment; `registry_gen/validate.py` substitutes with the official
    semconv JSON schema plus Weaver's in-code constraints. Run the real thing once.
@@ -264,7 +264,7 @@ Ordered by how much they would matter to a customer.
    bundled demo app is not.
 6. **No exemplar library beyond checkout.** `GRAMMAR.md` caps it at five
    deliberately, but only one exists.
-7. **Sampling is asserted, never observed.** `ce local` records the rate you pass
+7. **Sampling is asserted, never observed.** `sentry-cex local` records the rate you pass
    it and does not verify it.
 8. **The code-location heuristic in the profile is the one real guess.**
    `source_type` and op families are authoritative; pattern-matching a span
@@ -333,7 +333,7 @@ MetaMask 0.92 / 1.00 (was 0.69 / 0.43). n = 2 and not blind — see the caveats 
    the customer's SDK. **Done for JS vs Python** (`--sdk auto` reads scan
    `source_languages` / installed SDK). Go still missing.
 2. **Run `weaver registry check`** on generated output and fix whatever it finds.
-3. **`ce propose` for one more language** — Go or Ruby, whichever your book needs.
+3. **`sentry-cex propose` for one more language** — Go or Ruby, whichever your book needs.
 4. **Wire the eval loop to a real agent** and get the per-check-kind failure rate
    across repeated runs. That is the number that makes the spec tunable, and the
    claim you can make on a call.

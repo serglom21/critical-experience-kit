@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
-AGENTS_MARKER = "<!-- ce:sentry-journeys -->"
+AGENTS_MARKER = "<!-- sentry-cex:sentry-journeys -->"
 AGENTS_SECTION = f"""{AGENTS_MARKER}
 ## Sentry journey specs
 
@@ -56,7 +56,7 @@ Implement Sentry instrumentation only from `.agents/journeys/<id>-SPEC.md`.
 MCP_PROMPT = """# Read Sentry data with the Sentry MCP
 
 This is a task for your coding agent. It reads what Sentry received for this
-service and saves it for `ce`. No Sentry auth token is needed.
+service and saves it for `sentry-cex`. No Sentry auth token is needed.
 
 ## Connect the Sentry MCP
 
@@ -84,10 +84,10 @@ __TERMS__
 6. Run:
 
 ```bash
-ce snapshot --org __ORG____PROJECT_FLAG__ --from-mcp __WORK__/mcp-spans.json --merge-into __WORK__/observed.json
+sentry-cex snapshot --org __ORG____PROJECT_FLAG__ --from-mcp __WORK__/mcp-spans.json --merge-into __WORK__/observed.json
 ```
 
-`ce discover` also picks up `__WORK__/mcp-spans.json` on its next run.
+`sentry-cex discover` also picks up `__WORK__/mcp-spans.json` on its next run.
 """
 
 # Words too generic to find a journey's attributes.
@@ -113,8 +113,8 @@ def _skill_src() -> Path | None:
     return None
 
 
-WARDEN_BEGIN = "# --- begin ce:sentry-critical-experience ---"
-WARDEN_END = "# --- end ce:sentry-critical-experience ---"
+WARDEN_BEGIN = "# --- begin sentry-cex:sentry-critical-experience ---"
+WARDEN_END = "# --- end sentry-cex:sentry-critical-experience ---"
 
 
 def _glob_from_step(step: dict) -> str | None:
@@ -204,7 +204,7 @@ draft = false
 
 
 def _warden_toml(paths: list[str]) -> str:
-    return f"""# Warden — Sentry critical experience (scaffolded by `ce report`)
+    return f"""# Warden — Sentry critical experience (scaffolded by `sentry-cex report`)
 #
 # Advisory on day one: comments on the implementation PR, never blocks merge.
 # After the first green PR, raise failOn to "high" if you want CI to gate.
@@ -301,7 +301,7 @@ def _copy_specs(work: Path, repo: Path) -> list[str]:
 def _explore_md(work: Path, ids: list[str]) -> None:
     L = [
         "# Trace Explorer queries\n",
-        "Copy-paste after the instrumentation PR merges. `ce` does not create "
+        "Copy-paste after the instrumentation PR merges. `sentry-cex` does not create "
         "dashboards or alerts (that needs org:write and is surprising).\n",
     ]
     spec_dir = work / "specs"
@@ -366,7 +366,7 @@ def write_mcp_prompt(work: Path, org: str | None = None, project: str | None = N
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        prog="ce publish",
+        prog="sentry-cex publish",
         description="Copy specs into tracked .agents/journeys and scaffold Warden.")
     ap.add_argument("--work", default="ce-work")
     ap.add_argument("--repo", default=".",

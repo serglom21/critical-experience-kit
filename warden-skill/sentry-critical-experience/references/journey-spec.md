@@ -4,7 +4,7 @@ The journey spec is the contract this skill reviews against. It lives in the rep
 
 ## Where to look, in order
 
-1. `.agents/journeys/*.md` — the contract `ce report` writes
+1. `.agents/journeys/*.md` — the contract `sentry-cex report` writes
 2. A section in root `AGENTS.md` or `CLAUDE.md` headed with a journey name and "Instrumentation Spec"
 3. `docs/SENTRY_*_INSTRUMENTATION.md`
 4. A nested `AGENTS.md` in the directory the diff touches — **instruction files resolve by proximity, so a nested spec overrides the root one** for code in that subtree

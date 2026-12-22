@@ -19,7 +19,7 @@ later, stricter round; the ground-truth stubs stay empty.
 3. **Label first.** Fill each ground-truth file before running the explorer on that repo.
    The labeller must not have seen explorer output for it. Commit the labels (with
    `labeled_at`) before the run so the order is auditable.
-4. **Run once, defaults only.** `ce explore --mode openrouter` with default turns and token
+4. **Run once, defaults only.** `sentry-cex explore --mode openrouter` with default turns and token
    ceiling. One run per repo; a crash may be re-run, a bad score may not.
 5. **Score and record.** `bench/score.py --truth bench/ground_truth/blind/<repo>.yaml ...`.
    Record results here even if they are bad. Fixes come after, and are re-measured on a

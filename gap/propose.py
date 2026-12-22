@@ -3,7 +3,7 @@
 Propose journey candidates from source. The missing producer for `discovered:code`.
 
 `discovered:code` has been a first-class provenance source in the intake schema
-since the start, and nothing produced it — `ce init` emitted a template with
+since the start, and nothing produced it — `sentry-cex init` emitted a template with
 placeholder steps (`started`, `submitted`, `confirmed`) and the human hand-authored
 the rest. That put the single most time-consuming part of an engagement, reading
 someone else's architecture, back on the SE. This closes it.
@@ -31,12 +31,12 @@ What it derives, and what it refuses to:
                                     assigns it or it stays unset.
 
 Output is a journeys.yaml valid against intake/schema/journey-candidate.schema.json
-with `source: discovered:code`, so `ce intake --discovered` consumes it directly and
+with `source: discovered:code`, so `sentry-cex intake --discovered` consumes it directly and
 the resolver ranks it below anything the customer actually declared.
 
 Usage:
-    ce propose --repo /path/to/service --out journeys.yaml
-    ce propose --repo . --out journeys.yaml --report proposal.md --max-journeys 5
+    sentry-cex propose --repo /path/to/service --out journeys.yaml
+    sentry-cex propose --repo . --out journeys.yaml --report proposal.md --max-journeys 5
 """
 
 from __future__ import annotations
@@ -150,7 +150,7 @@ def iter_files(root: Path):
 
 def has_supported_source(root: Path) -> bool:
     """JS/TS or Python files exist. Go/Ruby/Java produce nothing useful from
-    propose; fail loud and point at `ce init` instead of emitting junk."""
+    propose; fail loud and point at `sentry-cex init` instead of emitting junk."""
     for _ in iter_files(root):
         return True
     return False
@@ -485,7 +485,7 @@ def to_yaml(journeys: list[dict]) -> str:
         return '"' + str(s).replace('"', '\\"') + '"'
 
     L = [
-        "# PROPOSED by `ce propose` from source. A DRAFT, not a decision.",
+        "# PROPOSED by `sentry-cex propose` from source. A DRAFT, not a decision.",
         "#",
         "# Structural roles (journey, correlation key, steps) are derived from routes,",
         "# handlers, and directory layout. Semantic roles are not, and cannot be:",
@@ -495,7 +495,7 @@ def to_yaml(journeys: list[dict]) -> str:
         "#     which of them count as success is a human decision.",
         "#",
         "# Review every entry, delete the journeys that do not matter, then feed this",
-        "# to `ce intake --discovered`. Change `source: declared` on anything the",
+        "# to `sentry-cex intake --discovered`. Change `source: declared` on anything the",
         "# customer actually confirmed — declared journeys outrank proposals.",
         "",
         "version: 1",
@@ -601,7 +601,7 @@ def main(argv: list[str] | None = None) -> int:
     if not journeys:
         print("error: no journey candidates found. Either the layout is flat "
               "(no domain directories, no routes) or the source is not JS/TS or "
-              "Python. Fall back to `ce init` and author the journey by hand.",
+              "Python. Fall back to `sentry-cex init` and author the journey by hand.",
               file=sys.stderr)
         return 2
 
@@ -621,7 +621,7 @@ def main(argv: list[str] | None = None) -> int:
                   + (f" · outcome {r['outcome_from_source']}"
                      if r["outcome_from_source"] else ""), file=sys.stderr)
     print("\nbusiness_impact is unset on every candidate — assign it before "
-          "running `ce intake`. Nothing in source can decide it.", file=sys.stderr)
+          "running `sentry-cex intake`. Nothing in source can decide it.", file=sys.stderr)
     return 0
 
 

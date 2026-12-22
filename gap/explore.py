@@ -19,7 +19,7 @@ mechanical validator DISPOSES.
     validator   →  every cited file must exist, symbol must be in it, line in range;
                    confidence is COMPUTED from grounding + independent corroboration,
                    never taken from the model; ungrounded journeys are dropped
-    ce intake   →  journeys.yaml (source: discovered:code) feeds the existing pipeline
+    sentry-cex intake   →  journeys.yaml (source: discovered:code) feeds the existing pipeline
 
 Invariants kept (AGENTS.md): never generate application code (this proposes journeys,
 it writes none); never rank by volume; never infer `business_impact` or
@@ -28,13 +28,13 @@ provenance on every artifact.
 
 Usage:
     # emit a task for the customer's own agent (no network, no key)
-    ce explore --repo . --mode task --out ce-work
+    sentry-cex explore --repo . --mode task --out ce-work
     #   ...their agent writes ce-work/discovery.json, then:
-    ce explore --repo . --ingest ce-work/discovery.json --out ce-work
+    sentry-cex explore --repo . --ingest ce-work/discovery.json --out ce-work
 
-    # run the exploration here via the ce proxy (CE_PROXY_URL + CE_PROXY_TOKEN) or
+    # run the exploration here via the sentry-cex proxy (CE_PROXY_URL + CE_PROXY_TOKEN) or
     # OpenRouter directly (OPENROUTER_API_KEY)
-    ce explore --repo . --mode openrouter --out ce-work
+    sentry-cex explore --repo . --mode openrouter --out ce-work
 """
 
 from __future__ import annotations
@@ -177,10 +177,10 @@ DELIVERY_EMIT = """\
 ## Delivery
 Write the JSON to `{out}/discovery.json`, then run:
 
-    ce discover --repo {repo_arg} --out {out} --explorer ingest --discovery {out}/discovery.json --no-sentry
+    sentry-cex discover --repo {repo_arg} --out {out} --explorer ingest --discovery {out}/discovery.json --no-sentry
 
-That validates every citation against the repo and prepares `ce review`. (To validate
-only, without the rest of discovery: `ce explore --repo {repo_arg} --ingest {out}/discovery.json
+That validates every citation against the repo and prepares `sentry-cex review`. (To validate
+only, without the rest of discovery: `sentry-cex explore --repo {repo_arg} --ingest {out}/discovery.json
 --out {out}`.) Use your normal tools to read the repo; do not modify any source files."""
 
 
@@ -497,7 +497,7 @@ def to_candidates(journeys: list, repo_name: str) -> dict:
         ck = j.get("correlation_key")
         if isinstance(ck, dict) and ck.get("attribute"):
             attr = str(ck["attribute"])
-            # `ce intake` merges candidates that share a correlation key (same case
+            # `sentry-cex intake` merges candidates that share a correlation key (same case
             # notion = same journey). Two journeys keyed on a shared entity id such as
             # `organization.slug` were silently merged into one, hiding a journey. A key
             # must identify ONE journey's cases, so a collision is namespaced.
@@ -670,7 +670,7 @@ def resolve_endpoint(env=None) -> tuple:
 
 
 def choose_explorer(env=None, has_supported_source: bool = True) -> tuple:
-    """-> (explorer, reason) for `ce discover --explorer auto`, the default.
+    """-> (explorer, reason) for `sentry-cex discover --explorer auto`, the default.
 
     People who skipped `--explorer` used to get the name-based heuristic, which found 0 of 14
     Supabase journeys in its top 5. Now: an LLM when a proxy token or model key is set; the
@@ -678,7 +678,7 @@ def choose_explorer(env=None, has_supported_source: bool = True) -> tuple:
     the task for the customer's own agent, which works in any language and sends nothing."""
     _, cred, via = resolve_endpoint(env)
     if cred:
-        return "openrouter", ("using the ce proxy (CE_PROXY_TOKEN)" if via == "proxy"
+        return "openrouter", ("using the sentry-cex proxy (CE_PROXY_TOKEN)" if via == "proxy"
                               else "using OPENROUTER_API_KEY")
     missing = ("CE_PROXY_URL is set but CE_PROXY_TOKEN is not" if via == "proxy"
                else "no CE_PROXY_TOKEN or OPENROUTER_API_KEY")
@@ -692,18 +692,18 @@ def choose_explorer(env=None, has_supported_source: bool = True) -> tuple:
 def _http_error_hint(code: int, body: str, via: str = "openrouter") -> str:
     if via == "proxy":
         if code == 401:
-            return "The ce proxy rejected the token. Check CE_PROXY_TOKEN, or ask for a new one."
+            return "The sentry-cex proxy rejected the token. Check CE_PROXY_TOKEN, or ask for a new one."
         if code == 402:
-            return f"ce proxy: {_err_message(body)}"
+            return f"sentry-cex proxy: {_err_message(body)}"
         if code == 400 and "not allowed" in body:
-            return (f"ce proxy: {_err_message(body)} Use the proxy's model (unset CE_EXPLORER_MODEL / "
+            return (f"sentry-cex proxy: {_err_message(body)} Use the proxy's model (unset CE_EXPLORER_MODEL / "
                     "--model) or ask the proxy owner to allow it.")
     if code in (400, 404) and "model" in body.lower():
         return (f"OpenRouter rejected the model id ({code}). Pick a tool-calling model from "
                 f"https://openrouter.ai/models and pass --model or set CE_EXPLORER_MODEL. {body[:200]}")
     if code in (401, 403):
         return "OpenRouter rejected the key. Check OPENROUTER_API_KEY."
-    return f"{'ce proxy' if via == 'proxy' else 'OpenRouter'} error {code}: {body[:300]}"
+    return f"{'sentry-cex proxy' if via == 'proxy' else 'OpenRouter'} error {code}: {body[:300]}"
 
 
 def _err_message(body: str) -> str:
@@ -734,7 +734,7 @@ def chat_openrouter(messages: list, model: str, key: str, tools: list,
     req = urllib.request.Request(
         url, data=payload, method="POST",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                 "X-Title": "ce explore"})
+                 "X-Title": "sentry-cex explore"})
     last = None
     for attempt in range(3):
         try:
@@ -751,7 +751,7 @@ def chat_openrouter(messages: list, model: str, key: str, tools: list,
             # Live run 5: ConnectionResetError mid-response killed a $4.87 run unretried.
             last = e
             time.sleep(2 ** attempt * 2)
-    raise RuntimeError(f"could not reach {'the ce proxy' if via == 'proxy' else 'OpenRouter'} "
+    raise RuntimeError(f"could not reach {'the sentry-cex proxy' if via == 'proxy' else 'OpenRouter'} "
                        f"after 3 attempts: {last}")
 
 
@@ -1000,7 +1000,7 @@ def ingest(discovery: dict, root: Path, signals: dict | None, out: Path, mode: s
     for j in journeys:
         print(f"  {j['confidence']:<6} {j['id']:<28} {len(j['steps'])} steps · "
               f"{','.join(j['corroboration']) or 'code only'}")
-    print("business_impact is unset on every journey — assign it before `ce intake`.")
+    print("business_impact is unset on every journey — assign it before `sentry-cex intake`.")
     return 0 if journeys else 2
 
 
@@ -1044,7 +1044,7 @@ def main(argv=None) -> int:
         (out / "discovery-task.md").write_text(task)
         print(f"wrote {out / 'discovery-task.md'}\n"
               f"Give it to your coding agent (it reads this repo and writes {out / 'discovery.json'}), then:\n"
-              f"  ce explore --repo {args.repo} --ingest {out / 'discovery.json'} --out {out}")
+              f"  sentry-cex explore --repo {args.repo} --ingest {out / 'discovery.json'} --out {out}")
         return 0
 
     url, key, via = resolve_endpoint()
@@ -1056,7 +1056,7 @@ def main(argv=None) -> int:
         return 2
     args.turns = args.turns or auto_turns(signals)
     print(f"exploring {root.name} with {args.model}, {args.turns} turns"
-          + (" via the ce proxy" if via == "proxy" else "") + " …")
+          + (" via the sentry-cex proxy" if via == "proxy" else "") + " …")
     try:
         doc = run_agent(root, brief, args.model, key, args.max_journeys, turns=args.turns,
                         signals=signals, max_input_tokens=args.max_input_tokens,
@@ -1066,7 +1066,7 @@ def main(argv=None) -> int:
         part = out / "discovery.partial.json"
         if part.exists():
             print(f"the last submission was saved; validate it with:\n"
-                  f"  ce explore --repo {args.repo} --ingest {part} --out {out}", file=sys.stderr)
+                  f"  sentry-cex explore --repo {args.repo} --ingest {part} --out {out}", file=sys.stderr)
         return 2
     (out / "discovery.json").write_text(json.dumps(doc, indent=2))
     return ingest(doc, root, signals, out, f"openrouter · {args.model}")

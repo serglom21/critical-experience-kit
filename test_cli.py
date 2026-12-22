@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Tests for the `ce` entry point.
+Tests for the `sentry-cex` entry point.
 
-The important ones are the `ce local` cases: that command is the whole answer to
+The important ones are the `sentry-cex local` cases: that command is the whole answer to
 "can I run this against a service", and its failure diagnostics matter more than
 its happy path — a silent zero-envelope run is the trap people actually hit.
 """
@@ -26,7 +26,7 @@ def ce(*args: str, cwd: Path | None = None, env: dict | None = None,
        timeout: float = 180) -> subprocess.CompletedProcess:
     e = dict(os.environ)
     # A developer's real proxy token or model key must never make a test call a model:
-    # `ce discover` picks the LLM explorer automatically when one is set.
+    # `sentry-cex discover` picks the LLM explorer automatically when one is set.
     for k in ("CE_PROXY_URL", "CE_PROXY_TOKEN", "OPENROUTER_API_KEY",
               "SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT", "SENTRY_URL"):
         e.pop(k, None)
@@ -75,7 +75,7 @@ class TestDoctor(unittest.TestCase):
         r = ce("doctor")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         for item in ("python", "PyYAML", "node", "SENTRY_AUTH_TOKEN", "weaver",
-                     "stage scripts", "ce on PATH"):
+                     "stage scripts", "sentry-cex on PATH"):
             self.assertIn(item, r.stdout)
 
     def test_json_mode_is_machine_readable(self):
@@ -123,7 +123,7 @@ class TestInit(unittest.TestCase):
             self.assertIn("journeys:", (out / "journeys.yaml").read_text())
 
     def test_gitignores_the_workdir_when_run_from_the_service_root(self):
-        """Customer-run: ce init from the service folder must not leave
+        """Customer-run: sentry-cex init from the service folder must not leave
         ce-work/ as an untracked surprise. An --out outside the repo must not
         edit that repo's .gitignore — that is a different test."""
         with tempfile.TemporaryDirectory() as d:
@@ -139,18 +139,18 @@ class TestInit(unittest.TestCase):
 
 
 class TestLocal(unittest.TestCase):
-    """`ce local` is the answer to 'run it against my service'."""
+    """`sentry-cex local` is the answer to 'run it against my service'."""
 
     def _work(self, d: Path, journey_id: str = "signup") -> Path:
-        ce("init", "--out", str(d / "ce"), "--journey-id", journey_id)
-        ce("intake", "--declared", str(d / "ce" / "journeys.yaml"),
-           "--out-json", str(d / "ce" / "resolved.json"))
-        return d / "ce" / "resolved.json"
+        ce("init", "--out", str(d / "sentry-cex"), "--journey-id", journey_id)
+        ce("intake", "--declared", str(d / "sentry-cex" / "journeys.yaml"),
+           "--out-json", str(d / "sentry-cex" / "resolved.json"))
+        return d / "sentry-cex" / "resolved.json"
 
     def test_missing_resolved_is_a_clear_error(self):
         r = ce("local", "--resolved", "/nope.json", "--drive", "true")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("ce intake", r.stderr)
+        self.assertIn("sentry-cex intake", r.stderr)
 
     def test_zero_envelope_run_names_the_python_orphan_span_trap(self):
         """The confusing case: the app exits 0 and sends nothing. A bare
@@ -170,7 +170,7 @@ class TestLocal(unittest.TestCase):
             self.assertIn("DSN=http://publickey@127.0.0.1:", r.stderr)
 
     def test_never_writes_into_the_current_directory(self):
-        """`ce local` from inside the service repo must not drop `.ce-observed.json`
+        """`sentry-cex local` from inside the service repo must not drop `.ce-observed.json`
         next to src/. A failed run (no envelopes) writes nothing. A successful
         run without --out-* writes only under ce-work/ (see TestLocalWorkdir)."""
         with tempfile.TemporaryDirectory() as d:
@@ -252,7 +252,7 @@ class TestPackaging(unittest.TestCase):
         rather than asserting a literal. Hardcoding the version in two places is
         what broke this test when the floor legitimately moved to 3.9."""
         txt = (KIT / "pyproject.toml").read_text()
-        self.assertIn('ce = "cli:main"', txt)
+        self.assertIn('sentry-cex = "cli:main"', txt)
         self.assertRegex(txt, r'requires-python = ">=3\.\d+"')
 
     def test_requirements_file_present(self):
@@ -310,7 +310,7 @@ class TestDiscover(unittest.TestCase):
         """))
 
     def _apply_keep_first(self, service: Path, impact: str = "critical") -> None:
-        """The old path was 'edit the YAML comment'. Tests go through `ce review
+        """The old path was 'edit the YAML comment'. Tests go through `sentry-cex review
         --apply` so report cannot spec unreviewed junk."""
         import yaml  # type: ignore
         doc = yaml.safe_load((service / "ce-work" / "journeys.yaml").read_text())
@@ -361,7 +361,7 @@ class TestDiscover(unittest.TestCase):
             self.assertFalse((service / ".agents").exists())
 
     def test_report_refuses_without_review(self):
-        """`ce report` used to spec every proposed journey, including `web`.
+        """`sentry-cex report` used to spec every proposed journey, including `web`.
         The stamp is the gate that does not invent business_impact."""
         with tempfile.TemporaryDirectory() as d:
             service = Path(d)
@@ -369,7 +369,7 @@ class TestDiscover(unittest.TestCase):
             self.assertEqual(ce("discover", cwd=service).returncode, 0)
             r = ce("report", cwd=service)
             self.assertEqual(r.returncode, 1, r.stderr[-1500:])
-            self.assertIn("ce review", r.stderr)
+            self.assertIn("sentry-cex review", r.stderr)
             self.assertFalse((service / ".agents").exists())
 
     def test_report_refuses_stamp_without_impact(self):
@@ -407,23 +407,23 @@ class TestDiscover(unittest.TestCase):
                 (service / ".agents" / "skills" / "sentry-critical-experience"
                  / "SKILL.md").is_file()
             )
-            self.assertIn("ce:sentry-journeys", (service / "AGENTS.md").read_text())
+            self.assertIn("sentry-cex:sentry-journeys", (service / "AGENTS.md").read_text())
             self.assertTrue((service / "ce-work" / "EXPLORE.md").exists())
             self.assertFalse((service / "ce-work.zip").exists())
 
     def test_unsupported_language_exits_2(self):
         """A Go-only tree used to produce no candidates and a confusing empty
-        ce-work/. Fail loud and point at `ce init`."""
+        ce-work/. Fail loud and point at `sentry-cex init`."""
         with tempfile.TemporaryDirectory() as d:
             service = Path(d)
             (service / "main.go").write_text("package main\nfunc main() {}\n")
             r = ce("discover", "--explorer", "heuristic", cwd=service)
             self.assertEqual(r.returncode, 2, r.stderr)
-            self.assertIn("ce init", r.stderr)
+            self.assertIn("sentry-cex init", r.stderr)
             self.assertFalse((service / "ce-work" / "journeys.yaml").exists())
 
     def test_default_on_unsupported_language_writes_the_agent_task(self):
-        """With no proxy token or key, a Go repo used to get 'use ce init' and nothing else.
+        """With no proxy token or key, a Go repo used to get 'use sentry-cex init' and nothing else.
         The default now hands the work to the customer's own agent, which reads any language."""
         with tempfile.TemporaryDirectory() as d:
             service = Path(d)
@@ -492,12 +492,12 @@ class TestLocalWorkdir(unittest.TestCase):
         cwd. It must land in ce-work/ and nowhere else next to source."""
         with tempfile.TemporaryDirectory() as d:
             work = Path(d)
-            ce("init", "--out", str(work / "ce"), "--journey-id", "signup")
-            ce("intake", "--declared", str(work / "ce" / "journeys.yaml"),
-               "--out-json", str(work / "ce" / "resolved.json"))
+            ce("init", "--out", str(work / "sentry-cex"), "--journey-id", "signup")
+            ce("intake", "--declared", str(work / "sentry-cex" / "journeys.yaml"),
+               "--out-json", str(work / "sentry-cex" / "resolved.json"))
             service = work / "service"
             service.mkdir()
-            r = ce("local", "--resolved", str(work / "ce" / "resolved.json"),
+            r = ce("local", "--resolved", str(work / "sentry-cex" / "resolved.json"),
                    "--drive", "true", "--allow-empty", cwd=service)
             self.assertEqual(r.returncode, 0, r.stderr[-1500:])
             leftover = {p.name for p in service.iterdir()} - {"ce-work", ".gitignore"}

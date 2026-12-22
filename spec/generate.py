@@ -1204,7 +1204,7 @@ def main(argv: list[str] | None = None) -> int:
             # "error: nothing to generate." with no way forward. Name the way forward.
             print(f"error: nothing to generate. {len(absent)} kept journey(s) have no "
                   f"instrumentation yet ({', '.join(absent)}). To write specs that start from "
-                  "nothing, re-run with --include-absent (`ce report --include-absent`).",
+                  "nothing, re-run with --include-absent (`sentry-cex report --include-absent`).",
                   file=sys.stderr)
         else:
             print("error: nothing to generate.", file=sys.stderr)

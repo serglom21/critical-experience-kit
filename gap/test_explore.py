@@ -165,7 +165,7 @@ class TestCandidates(unittest.TestCase):
         self.assertTrue(any("business_impact" in n for n in c["needs_clarification"]))
 
     def test_shared_correlation_key_is_namespaced(self):
-        """Two journeys keyed on `organization.slug` were merged by `ce intake` into
+        """Two journeys keyed on `organization.slug` were merged by `sentry-cex intake` into
         one, silently hiding a journey."""
         a = journey("create_org", "Create org", correlation_key={"attribute": "organization.slug"})
         b = journey("change_plan", "Change plan", correlation_key={"attribute": "organization.slug"})
@@ -182,7 +182,7 @@ class TestCandidates(unittest.TestCase):
         self.assertTrue(any("Outcome values" in n for n in c["needs_clarification"]))
 
     def test_output_is_accepted_by_intake_one_for_one(self):
-        """The seam: explorer output must flow through `ce intake` without merges."""
+        """The seam: explorer output must flow through `sentry-cex intake` without merges."""
         cs = self.cands([journey("a", "Alpha", correlation_key={"attribute": "k.id"}),
                          journey("b", "Beta", correlation_key={"attribute": "k.id"})])
         d = Path(tempfile.mkdtemp())
@@ -566,7 +566,7 @@ class TestRun5Fixes(unittest.TestCase):
 class TestChooseExplorer(unittest.TestCase):
     def test_proxy_token_or_key_means_the_llm(self):
         self.assertEqual(ex.choose_explorer({"CE_PROXY_URL": "https://p", "CE_PROXY_TOKEN": "t"})[0], "openrouter")
-        self.assertIn("ce proxy", ex.choose_explorer({"CE_PROXY_URL": "https://p", "CE_PROXY_TOKEN": "t"})[1])
+        self.assertIn("sentry-cex proxy", ex.choose_explorer({"CE_PROXY_URL": "https://p", "CE_PROXY_TOKEN": "t"})[1])
         self.assertEqual(ex.choose_explorer({"OPENROUTER_API_KEY": "sk"}, False)[0], "openrouter")
 
     def test_nothing_set_falls_back_by_language(self):

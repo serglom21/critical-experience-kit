@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-`ce` — one entry point for the Critical Experience kit.
+`sentry-cex` — one entry point for the Critical Experience kit.
 
 Before this, running the kit meant invoking seven scripts from seven directories
 with hand-wired relative paths. Every stage still works standalone; this only
@@ -8,33 +8,33 @@ dispatches, so there is no second copy of the logic to drift.
 
 The customer-facing path, run from the service root. Working files land in
 `ce-work/` (gitignored). Specs the agent and Warden need are copied to
-tracked `.agents/journeys/` by `ce report`.
+tracked `.agents/journeys/` by `sentry-cex report`.
 
-    ce discover                    # propose + scan + intake → ce-work/
-    ce review                      # keep/drop + business_impact (browser)
-    ce report                      # gap + profile + spec → ce-work/ and .agents/
+    sentry-cex discover                    # propose + scan + intake → ce-work/
+    sentry-cex review                      # keep/drop + business_impact (browser)
+    sentry-cex report                      # gap + profile + spec → ce-work/ and .agents/
 
 Stages still work standalone; this file only dispatches, so there is no second
 copy of the logic to drift.
 
-    ce doctor                      # what's installed, what's missing
-    ce init                        # scaffold ce-work/ (hand-authored journeys)
-    ce propose --repo . --out ce-work/journeys.yaml
-    ce explore --repo . --mode task --out ce-work      # task for YOUR agent, any language
-    ce explore --repo . --ingest ce-work/discovery.json --out ce-work
-    ce explore --repo . --mode openrouter --out ce-work   # LLM explores (OPENROUTER_API_KEY)
-    ce signals --repo . --brief ce-work/signals.md     # the language-agnostic evidence brief
-    ce intake  --discovered ce-work/journeys.yaml --out-json ce-work/resolved.json
-    ce local   --resolved ce-work/resolved.json --drive 'npm run e2e'
-    ce snapshot --org acme --token $SENTRY_AUTH_TOKEN --out ce-work/observed.json
-    ce gap     --resolved ce-work/resolved.json --observed ce-work/observed.json
-    ce profile --observed ce-work/observed.json
-    ce spec    --resolved ce-work/resolved.json --gap ce-work/gap.json --out-dir ce-work/specs --rubric
-    ce registry --resolved ce-work/resolved.json --out-dir ce-work/registry
-    ce diff    --baseline before.json --current after.json
-    ce grade   --rubric ce-work/specs/checkout-RUBRIC.json --repo .
-    ce eval    --solution all
-    ce runtime --variant all
+    sentry-cex doctor                      # what's installed, what's missing
+    sentry-cex init                        # scaffold ce-work/ (hand-authored journeys)
+    sentry-cex propose --repo . --out ce-work/journeys.yaml
+    sentry-cex explore --repo . --mode task --out ce-work      # task for YOUR agent, any language
+    sentry-cex explore --repo . --ingest ce-work/discovery.json --out ce-work
+    sentry-cex explore --repo . --mode openrouter --out ce-work   # LLM explores (OPENROUTER_API_KEY)
+    sentry-cex signals --repo . --brief ce-work/signals.md     # the language-agnostic evidence brief
+    sentry-cex intake  --discovered ce-work/journeys.yaml --out-json ce-work/resolved.json
+    sentry-cex local   --resolved ce-work/resolved.json --drive 'npm run e2e'
+    sentry-cex snapshot --org acme --token $SENTRY_AUTH_TOKEN --out ce-work/observed.json
+    sentry-cex gap     --resolved ce-work/resolved.json --observed ce-work/observed.json
+    sentry-cex profile --observed ce-work/observed.json
+    sentry-cex spec    --resolved ce-work/resolved.json --gap ce-work/gap.json --out-dir ce-work/specs --rubric
+    sentry-cex registry --resolved ce-work/resolved.json --out-dir ce-work/registry
+    sentry-cex diff    --baseline before.json --current after.json
+    sentry-cex grade   --rubric ce-work/specs/checkout-RUBRIC.json --repo .
+    sentry-cex eval    --solution all
+    sentry-cex runtime --variant all
 """
 
 from __future__ import annotations
@@ -133,25 +133,25 @@ def gitignore_workdir(repo: Path, work: Path) -> None:
     if re.search(r"^" + re.escape(entry.rstrip("/")) + r"/?$", existing, re.M):
         return
     prefix = "" if not existing or existing.endswith("\n") else "\n"
-    gi.write_text(existing + prefix + f"# ce artifacts — generated, do not commit\n{entry}\n")
+    gi.write_text(existing + prefix + f"# sentry-cex artifacts — generated, do not commit\n{entry}\n")
 
 
 def write_review(work: Path) -> None:
     (work / "REVIEW.md").write_text(
-        "# Review before `ce report`\n\n"
-        "`ce discover` proposed journeys from source. This is a **draft**.\n\n"
+        "# Review before `sentry-cex report`\n\n"
+        "`sentry-cex discover` proposed journeys from source. This is a **draft**.\n\n"
         "Do not hand-edit YAML unless you prefer it. Run:\n\n"
-        "```bash\nce review\n```\n\n"
+        "```bash\nsentry-cex review\n```\n\n"
         "That opens a local page: keep 2–3 journeys, set `business_impact` "
         "(critical / important / normal), optionally fill outcome values. "
         "Nothing in source can decide impact — health checks dominate traffic; "
         "refunds are rare and expensive.\n\n"
         "A name like `web` is usually a directory, not a flow; the page defaults "
         "those to drop.\n\n"
-        "If you already edited `journeys.yaml` by hand, `ce review --stamp` "
+        "If you already edited `journeys.yaml` by hand, `sentry-cex review --stamp` "
         "instead.\n\n"
-        "Then:\n\n```bash\nce report\n```\n\n"
-        "`ce report` copies `*-SPEC.md` to `.agents/journeys/` for your coding "
+        "Then:\n\n```bash\nsentry-cex report\n```\n\n"
+        "`sentry-cex report` copies `*-SPEC.md` to `.agents/journeys/` for your coding "
         "agent and for Warden. Do not implement from WHY.md.\n"
     )
 
@@ -175,7 +175,7 @@ def prompt_yes(question: str) -> bool:
 
 
 def cmd_doctor(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="ce doctor",
+    ap = argparse.ArgumentParser(prog="sentry-cex doctor",
                                  description="Report what is and isn't ready.")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
@@ -214,28 +214,28 @@ def cmd_doctor(argv: list[str]) -> int:
         add("node", True, ver.stdout.strip(), "the JS runtime eval fixture")
     else:
         add("node", None, "not found", "the JS runtime eval fixture only — "
-            "`ce local` works with any language", "install Node 18+")
+            "`sentry-cex local` works with any language", "install Node 18+")
 
     fixture = KIT / "eval" / "runtime" / "tasks" / "checkout-js"
     installed = (fixture / "node_modules").exists()
-    # `warn`, not `missing`: this is only the shipped demo fixture. `ce local`
+    # `warn`, not `missing`: this is only the shipped demo fixture. `sentry-cex local`
     # grades a real service without it. A fresh clone reporting a blocking item
     # for a demo is how a tool teaches people to ignore its own output.
     add("runtime fixture deps", True if installed else None,
         "installed" if installed else "not installed",
-        "`ce runtime` (the bundled demo only — `ce local` does not need it)",
+        "`sentry-cex runtime` (the bundled demo only — `sentry-cex local` does not need it)",
         f"npm install --prefix {fixture}")
 
     tok = os.environ.get("SENTRY_AUTH_TOKEN")
     add("SENTRY_AUTH_TOKEN", None if not tok else True,
         "set" if tok else "not set",
-        "live Sentry data in `ce discover` and `ce snapshot` (personal token, org:read)",
+        "live Sentry data in `sentry-cex discover` and `sentry-cex snapshot` (personal token, org:read)",
         "export SENTRY_AUTH_TOKEN=...")
 
     weaver = shutil.which("weaver")
     add("weaver", None if not weaver else True,
         "found" if weaver else "not found",
-        "`weaver registry check` — `ce validate-registry` substitutes offline",
+        "`weaver registry check` — `sentry-cex validate-registry` substitutes offline",
         "cargo install weaver-forge, or grab a release binary")
 
     present = sum(1 for p in STAGES.values() if p.exists())
@@ -244,11 +244,11 @@ def cmd_doctor(argv: list[str]) -> int:
         "every command other than doctor",
         "reinstall the kit (a non-editable pip install used to ship only cli.py)")
 
-    ce_bin = shutil.which("ce")
-    add("ce on PATH", True if ce_bin else None,
+    ce_bin = shutil.which("sentry-cex")
+    add("sentry-cex on PATH", True if ce_bin else None,
         ce_bin or "not found",
-        "running `ce` after pip install",
-        "pip install writes the `ce` script into Python's bin/scripts dir. "
+        "running `sentry-cex` after pip install",
+        "pip install writes the `sentry-cex` script into Python's bin/scripts dir. "
         "Add that dir to PATH and open a new shell. "
         "Install Python 3.9+ from python.org — not Docker.")
 
@@ -344,14 +344,14 @@ journeys:
 
 RUNBOOK = """# Run this against your service
 
-Generated by `ce init`. Every path below is relative to this directory.
+Generated by `sentry-cex init`. Every path below is relative to this directory.
 
 The usual customer path from the **service root** (not this folder) is:
 
 ```bash
-ce discover
-ce review
-ce report
+sentry-cex discover
+sentry-cex review
+sentry-cex report
 ```
 
 See `CUSTOMER.md` at the kit root: what we read, what we write, what leaves
@@ -360,7 +360,7 @@ the machine (nothing on that path).
 ## 1. Check the environment
 
 ```bash
-ce doctor
+sentry-cex doctor
 ```
 
 ## 2. Describe the journey
@@ -368,16 +368,16 @@ ce doctor
 Edit `journeys.yaml`. Only `id`, `name`, and `source` are required.
 
 ```bash
-ce intake --declared journeys.yaml --out-json resolved.json --out-md intake.md
+sentry-cex intake --declared journeys.yaml --out-json resolved.json --out-md intake.md
 ```
 
 ## 3. Grade what your service emits — locally, no Sentry account
 
-`ce local` starts a Sentry envelope collector, exports `SENTRY_DSN` pointing at
+`sentry-cex local` starts a Sentry envelope collector, exports `SENTRY_DSN` pointing at
 it, runs your command, then scores the telemetry that arrived.
 
 ```bash
-ce local --resolved resolved.json --journey {jid} \\
+sentry-cex local --resolved resolved.json --journey {jid} \\
   --drive 'npm run e2e' --out-md gap.md --out-json gap.json
 ```
 
@@ -391,32 +391,32 @@ like a path never instrumented.
 
 ```bash
 export SENTRY_AUTH_TOKEN=...      # needs org:read
-ce snapshot --org YOUR_ORG --host https://us.sentry.io --project YOUR_PROJECT \\
+sentry-cex snapshot --org YOUR_ORG --host https://us.sentry.io --project YOUR_PROJECT \\
   --stats-period 30d --traces-sample-rate 1.0 --out observed.json
-ce gap --resolved resolved.json --observed observed.json --out-md gap.md --out-json gap.json
+sentry-cex gap --resolved resolved.json --observed observed.json --out-md gap.md --out-json gap.json
 ```
 
 ## 5. See what's automatic vs custom
 
 ```bash
-ce profile --observed observed.json --gap gap.json --out-md profile.md
+sentry-cex profile --observed observed.json --gap gap.json --out-md profile.md
 ```
 
 ## 6. Generate the deliverable
 
 ```bash
-ce spec --resolved resolved.json --gap gap.json --out-dir specs --rubric
+sentry-cex spec --resolved resolved.json --gap gap.json --out-dir specs --rubric
 ```
 
 `specs/{jid}-SPEC.md` goes to the coding agent, `-WHY.md` to the human.
-`-RUBRIC.json` feeds `ce grade`.
+`-RUBRIC.json` feeds `sentry-cex grade`.
 
 ## 7. Prove it worked
 
 Keep `gap.json` as a baseline. After the work ships, re-measure and diff:
 
 ```bash
-ce diff --baseline gap.json --current gap-after.json --out-md visibility-diff.md
+sentry-cex diff --baseline gap.json --current gap-after.json --out-md visibility-diff.md
 ```
 
 Regressions lead that report, above the score.
@@ -424,7 +424,7 @@ Regressions lead that report, above the score.
 
 
 def cmd_init(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="ce init",
+    ap = argparse.ArgumentParser(prog="sentry-cex init",
                                  description="Scaffold a working directory.")
     ap.add_argument("--out", default=WORK_DIRNAME)
     ap.add_argument("--journey-id", default="checkout")
@@ -447,14 +447,14 @@ def cmd_init(argv: list[str]) -> int:
             continue
         p.write_text(body)
         print(f"wrote {p}", file=sys.stderr)
-    # Human-authored template already has business_impact. Stamp so `ce report`
+    # Human-authored template already has business_impact. Stamp so `sentry-cex report`
     # does not demand a second review of a file the engineer just filled in.
     (out / ".reviewed").write_text(json.dumps(
-        {"kept": [args.journey_id], "excluded": [], "source": "ce init"},
+        {"kept": [args.journey_id], "excluded": [], "source": "sentry-cex init"},
         indent=2) + "\n")
     print(f"\nNext: edit {out}/journeys.yaml, then follow {out}/RUNBOOK.md",
           file=sys.stderr)
-    print("Or, to derive candidates from this repo instead: `ce discover`",
+    print("Or, to derive candidates from this repo instead: `sentry-cex discover`",
           file=sys.stderr)
     return 0
 
@@ -466,9 +466,9 @@ def cmd_init(argv: list[str]) -> int:
 
 def cmd_local(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(
-        prog="ce local",
+        prog="sentry-cex local",
         description="Collect telemetry from a locally running service and grade it.")
-    ap.add_argument("--resolved", required=True, help="Output of `ce intake`.")
+    ap.add_argument("--resolved", required=True, help="Output of `sentry-cex intake`.")
     ap.add_argument("--drive", required=True,
                     help="Command that exercises the journey. SENTRY_DSN is exported "
                          "into its environment.")
@@ -490,7 +490,7 @@ def cmd_local(argv: list[str]) -> int:
     ap.add_argument("--allow-empty", action="store_true",
                     help="Treat zero spans as a legitimate zero-coverage baseline "
                          "instead of an error. For a service with no Sentry SDK, "
-                         "'nothing arrived' IS the finding — but prefer `ce scan`, "
+                         "'nothing arrived' IS the finding — but prefer `sentry-cex scan`, "
                          "which reads the source and can still see intent.")
     ap.add_argument("--work", default=WORK_DIRNAME,
                     help="Directory for artifacts when --out-* is omitted. "
@@ -506,7 +506,7 @@ def cmd_local(argv: list[str]) -> int:
 
     resolved = Path(args.resolved)
     if not resolved.exists():
-        print(f"error: {resolved} not found. Run `ce intake` first.", file=sys.stderr)
+        print(f"error: {resolved} not found. Run `sentry-cex intake` first.", file=sys.stderr)
         return 1
 
     with EnvelopeCollector(port=args.port) as c:
@@ -554,7 +554,7 @@ def cmd_local(argv: list[str]) -> int:
                   "  - is tracing enabled (tracesSampleRate > 0)?\n"
                   "  - did --drive actually exercise the journey?", file=sys.stderr)
         print("\n  If the service genuinely has no instrumentation yet, that is not an\n"
-              "  error — use `ce scan --repo . --out observed.json` to read the source\n"
+              "  error — use `sentry-cex scan --repo . --out observed.json` to read the source\n"
               "  instead, or re-run with --allow-empty for a zero-coverage baseline.",
               file=sys.stderr)
         return 1
@@ -670,7 +670,7 @@ def _maybe_live_sentry(args: argparse.Namespace, work: Path, observed: Path) -> 
 def cmd_discover(argv: list[str]) -> int:
     """propose + scan + intake into ce-work/. Stops for the human review."""
     ap = argparse.ArgumentParser(
-        prog="ce discover",
+        prog="sentry-cex discover",
         description="Propose journeys from this repo and scan for existing "
                     "instrumentation. Writes only under --out (default ce-work/).")
     ap.add_argument("--repo", default=".", help="Service root. Default: cwd.")
@@ -682,7 +682,7 @@ def cmd_discover(argv: list[str]) -> int:
                     help="How journeys are discovered. auto (default): openrouter when "
                          "CE_PROXY_TOKEN or OPENROUTER_API_KEY is set, else "
                          "heuristic for JS/TS/Python, else task. openrouter: an LLM explores "
-                         "(via the ce proxy or OpenRouter). task: write a task for YOUR "
+                         "(via the sentry-cex proxy or OpenRouter). task: write a task for YOUR "
                          "agent/model (no network). ingest: validate the discovery.json your "
                          "agent wrote (--discovery). heuristic: name-based JS/TS+Python rules.")
     ap.add_argument("--discovery", type=Path,
@@ -717,15 +717,15 @@ def cmd_discover(argv: list[str]) -> int:
     # The language gate belongs to the heuristic only. An LLM explorer reads any language.
     if args.explorer == "heuristic" and not has_supported_source(repo):
         print("error: no JavaScript/TypeScript or Python source in this tree. "
-              "`ce propose` only reads those languages. Hand-author journeys "
-              "with `ce init` instead of generating an empty or junk proposal.",
+              "`sentry-cex propose` only reads those languages. Hand-author journeys "
+              "with `sentry-cex init` instead of generating an empty or junk proposal.",
               file=sys.stderr)
         return 2
 
     work = ensure_workdir(resolve_path(args.out))
     gitignore_workdir(repo, work)
-    # A leftover stamp from `ce init` must not skip review of newly proposed
-    # journeys — that is how a `web` directory used to reach `ce report`.
+    # A leftover stamp from `sentry-cex init` must not skip review of newly proposed
+    # journeys — that is how a `web` directory used to reach `sentry-cex report`.
     stamp = work / ".reviewed"
     if stamp.exists():
         stamp.unlink()
@@ -747,7 +747,7 @@ def cmd_discover(argv: list[str]) -> int:
             rc = delegate(STAGES["explore"], ex + ["--mode", "task"])
             if rc == 0:
                 print(f"\nWhen your agent has written {work}/discovery.json, continue with:\n"
-                      f"  ce discover --explorer ingest --discovery {work}/discovery.json",
+                      f"  sentry-cex discover --explorer ingest --discovery {work}/discovery.json",
                       file=sys.stderr)
             return rc
         if args.explorer == "ingest":
@@ -765,7 +765,7 @@ def cmd_discover(argv: list[str]) -> int:
         return rc
     if rc == 2:
         print("note: no journey candidates from source. Hand-author "
-              f"{journeys} (`ce init --out {work}`) or add routes/handlers "
+              f"{journeys} (`sentry-cex init --out {work}`) or add routes/handlers "
               "and re-run.", file=sys.stderr)
 
     scan_rc = delegate(STAGES["scan"], [
@@ -787,7 +787,7 @@ def cmd_discover(argv: list[str]) -> int:
             return intake_rc
 
     write_review(work)
-    print(f"\nWrote {work}/. Next: `ce review` (see REVIEW.md), then `ce report`. "
+    print(f"\nWrote {work}/. Next: `sentry-cex review` (see REVIEW.md), then `sentry-cex report`. "
           "Nothing in source can set business_impact.",
           file=sys.stderr)
     return 0
@@ -800,7 +800,7 @@ def cmd_review(argv: list[str]) -> int:
 def cmd_report(argv: list[str]) -> int:
     """gap + profile + spec from ce-work/. Needs discover + review first."""
     ap = argparse.ArgumentParser(
-        prog="ce report",
+        prog="sentry-cex report",
         description="Gap, profile, and spec from a ce-work/ directory. "
                     "Copies *-SPEC.md to .agents/journeys/ for the agent and Warden.")
     ap.add_argument("--work", default=WORK_DIRNAME)
@@ -817,14 +817,14 @@ def cmd_report(argv: list[str]) -> int:
     resolved = work / "resolved.json"
     observed = work / "observed.json"
     if not (work / ".reviewed").is_file():
-        print(f"error: {work / '.reviewed'} missing. Run `ce review` "
-              "(browser) or `ce review --stamp` after editing journeys.yaml. "
-              "`ce report` will not infer business_impact.",
+        print(f"error: {work / '.reviewed'} missing. Run `sentry-cex review` "
+              "(browser) or `sentry-cex review --stamp` after editing journeys.yaml. "
+              "`sentry-cex report` will not infer business_impact.",
               file=sys.stderr)
         return 1
     if not observed.exists():
-        print(f"error: {observed} not found. Run `ce discover` or "
-              f"`ce scan --repo . --out {observed}`.", file=sys.stderr)
+        print(f"error: {observed} not found. Run `sentry-cex discover` or "
+              f"`sentry-cex scan --repo . --out {observed}`.", file=sys.stderr)
         return 1
     if journeys.exists():
         # Review rewrites yaml (keep/drop/impact). Re-resolve so report
@@ -836,8 +836,8 @@ def cmd_report(argv: list[str]) -> int:
         if intake_rc != 0:
             return intake_rc
     if not resolved.exists():
-        print(f"error: {resolved} not found. Run `ce discover` first "
-              "(or `ce intake` into this directory).", file=sys.stderr)
+        print(f"error: {resolved} not found. Run `sentry-cex discover` first "
+              "(or `sentry-cex intake` into this directory).", file=sys.stderr)
         return 1
 
     try:
@@ -848,7 +848,7 @@ def cmd_report(argv: list[str]) -> int:
     keepers = [j for j in doc.get("journeys") or []
                if not j.get("excluded") and j.get("business_impact")]
     if not keepers:
-        print("error: no kept journey has business_impact. Re-run `ce review` "
+        print("error: no kept journey has business_impact. Re-run `sentry-cex review` "
               "and set impact on at least one keeper.", file=sys.stderr)
         return 1
 
@@ -931,10 +931,10 @@ def main(argv: list[str] | None = None) -> int:
     if not argv or argv[0] in ("-h", "--help", "help"):
         print(__doc__.strip())
         print("\nstages: " + ", ".join(sorted({*BUILTINS, *STAGES})))
-        print("\n`ce <stage> --help` for a stage's own options.")
+        print("\n`sentry-cex <stage> --help` for a stage's own options.")
         return 0
     if argv[0] in ("--version", "-V"):
-        print("critical-experience-kit 0.1.0")
+        print("sentry-cex 0.1.0")
         return 0
 
     cmd, rest = argv[0], argv[1:]
