@@ -21,6 +21,13 @@ const BASE = (process.env.CE_DOCS_BASE_URL
 ).replace(/\/$/, "");
 const PROXY_URL = process.env.CE_DOCS_PROXY_URL || "https://ce-proxy.sentry.dev";
 const SITE = "Sentry journeys skill";
+// Two doc sets share the site. The skill / plugin docs are the default and live at the root;
+// the CLI docs live under /cli/. The header dropdown switches between them.
+export const SETS = [
+  { id: "skill", label: "Skill / plugin", home: "/" },
+  { id: "cli", label: "CLI (sentry-cex)", home: "/cli/overview" },
+];
+const setOf = (slug) => (slug.startsWith("cli/") ? "cli" : "skill");
 const SUMMARY = "sentry-instrument-journeys is a skill for AI coding agents that finds an application's key " +
   "business journeys and instruments them in Sentry end to end: a brief, a spec, the change on request, " +
   "verification, and an optional dashboard, through a conversation in which the user makes every business decision.";
@@ -67,8 +74,10 @@ function renderer(toc, ids = new Set()) {
   return md;
 }
 
-function page(p, pages) {
-  // One list: every page, with the current page's sections nested under it.
+function page(p, allPages) {
+  const here_set = setOf(p.slug);
+  const pages = allPages.filter((q) => setOf(q.slug) === here_set);
+  // One list: every page of this doc set, with the current page's sections nested under it.
   const nav = pages.map((q) => {
     const here = q.slug === p.slug;
     const link = `<a class="page" href="${url(q.slug)}"${here ? ' aria-current="page"' : ""}>${esc(q.meta.title)}</a>`;
@@ -78,7 +87,13 @@ function page(p, pages) {
   }).join("\n");
   const i = pages.indexOf(p);
   const prev = pages[i - 1], next = pages[i + 1];
-  const title = p.slug === "index" ? SITE : `${p.meta.title} · ${SITE}`;
+  const title = p.slug === "index" ? SITE
+    : `${p.meta.title} · ${here_set === "cli" ? "sentry-cex CLI" : SITE}`;
+  const picker = `<label class="docset"><span class="sr">Documentation</span>` +
+    `<select id="docset" aria-label="Documentation set">` +
+    SETS.map((x) => `<option value="${x.home}"${x.id === here_set ? " selected" : ""}>${esc(x.label)}</option>`).join("") +
+    `</select></label>` +
+    `<noscript><span class="docset-links">${SETS.map((x) => `<a href="${x.home}">${esc(x.label)}</a>`).join(" · ")}</span></noscript>`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -94,7 +109,8 @@ ${BASE ? `<link rel="canonical" href="${abs(url(p.slug))}">` : ""}
 <body>
 <header class="top">
   <button class="menu" type="button" aria-label="Menu" aria-expanded="false">☰</button>
-  <a class="brand" href="/"><span class="mark">CE</span> Sentry journeys skill</a>
+  <a class="brand" href="/"><span class="mark">CE</span> Sentry journeys</a>
+  ${picker}
   <span class="agent-links"><a href="/llms.txt">llms.txt</a><a href="/llms-full.txt">llms-full.txt</a></span>
 </header>
 <div class="layout">
@@ -119,20 +135,22 @@ ${p.html}
 export function build() {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
-  const pages = readdirSync(SRC).filter((f) => f.endsWith(".md")).map((f) => {
-    const { meta, body } = parse(readFileSync(join(SRC, f), "utf8"));
+  const load = (dir, prefix) => existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")).map((f) => {
+    const { meta, body } = parse(readFileSync(join(dir, f), "utf8"));
     for (const k of ["title", "description", "order"]) {
-      if (!meta[k]) throw new Error(`${f}: front matter is missing '${k}'`);
+      if (!meta[k]) throw new Error(`${prefix}${f}: front matter is missing '${k}'`);
     }
-    return { slug: f.replace(/\.md$/, ""), meta, body, toc: [], ids: new Set() };
-  }).sort((a, b) => Number(a.meta.order) - Number(b.meta.order));
+    return { slug: prefix + f.replace(/\.md$/, ""), meta, body, toc: [], ids: new Set() };
+  }).sort((a, b) => Number(a.meta.order) - Number(b.meta.order)) : [];
+  // Skill pages first (the default set), then the CLI pages.
+  const pages = [...load(SRC, ""), ...load(join(SRC, "cli"), "cli/")];
 
   const slugs = new Set(pages.map((p) => p.slug));
   for (const p of pages) p.html = renderer(p.toc, p.ids).parse(p.body);
   // Every internal link must point at a real page and, with a #fragment, a real heading.
   const bySlug = Object.fromEntries(pages.map((p) => [p.slug, p]));
   for (const p of pages) {
-    for (const [, target, frag] of p.body.matchAll(/\]\((\/[a-z0-9.-]*?)(?:\.md)?(?:#([^)]*))?\)/g)) {
+    for (const [, target, frag] of p.body.matchAll(/\]\((\/[a-z0-9./-]*?)(?:\.md)?(?:#([^)]*))?\)/g)) {
       if (["/llms.txt", "/llms-full.txt"].includes(target)) continue;
       const s = target === "/" ? "index" : target.slice(1);
       if (!slugs.has(s)) throw new Error(`${p.slug}.md links to ${target}, which is not a page`);
@@ -140,6 +158,7 @@ export function build() {
     }
   }
   for (const p of pages) {
+    mkdirSync(dirname(join(OUT, `${p.slug}.html`)), { recursive: true });
     writeFileSync(join(OUT, `${p.slug}.html`), page(p, pages));
     writeFileSync(join(OUT, `${p.slug}.md`), p.body.trimEnd() + "\n");
   }
@@ -148,8 +167,12 @@ export function build() {
     `# ${SITE}`, "", `> ${SUMMARY}`, "",
     "Every page is also available as Markdown at the same path with `.md`. " +
       "`/llms-full.txt` holds all pages in one file. AI coding agents should start with the Install and Run it pages.", "",
-    "## Docs", "",
-    ...pages.map((p) => `- [${p.meta.title}](${abs(url(p.slug, ".md"))}): ${p.meta.description}`), "",
+    "## Docs: skill / plugin (default)", "",
+    ...pages.filter((p) => setOf(p.slug) === "skill")
+      .map((p) => `- [${p.meta.title}](${abs(url(p.slug, ".md"))}): ${p.meta.description}`), "",
+    "## Docs: CLI (sentry-cex)", "",
+    ...pages.filter((p) => setOf(p.slug) === "cli")
+      .map((p) => `- [${p.meta.title}](${abs(url(p.slug, ".md"))}): ${p.meta.description}`), "",
   ].join("\n");
   writeFileSync(join(OUT, "llms.txt"), llms);
 

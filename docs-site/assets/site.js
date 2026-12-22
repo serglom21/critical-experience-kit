@@ -36,3 +36,6 @@ document.querySelectorAll(".side a").forEach((a) => a.addEventListener("click", 
   document.body.classList.remove("nav-open");
   menu?.setAttribute("aria-expanded", "false");
 }));
+
+// Documentation set picker: go to the chosen set's first page.
+document.getElementById("docset")?.addEventListener("change", (e) => { location.href = e.target.value; });

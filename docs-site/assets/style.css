@@ -81,3 +81,11 @@ blockquote { margin: 0 0 16px; padding: 4px 16px; border-left: 3px solid var(--a
   h1 { font-size: 1.7rem; }
   .anchor { display: none; }
 }
+
+.docset { margin-left: 6px; }
+.docset select { font: 14px var(--sans); color: var(--fg); background: var(--panel); border: 1px solid var(--line);
+                 border-radius: 7px; padding: 5px 28px 5px 10px; cursor: pointer; }
+.docset select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.docset-links { font-size: 13px; margin-left: 8px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 640px) { .docset select { max-width: 150px; } }

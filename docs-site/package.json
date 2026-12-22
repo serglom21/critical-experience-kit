@@ -2,10 +2,11 @@
   "name": "ce-docs",
   "private": true,
   "type": "module",
-  "description": "Docs site for the sentry-instrument-journeys skill. Static; built to dist/.",
+  "description": "Docs site for the sentry-instrument-journeys skill and the sentry-cex CLI. Static; built to dist/.",
   "engines": { "node": ">=20" },
   "scripts": {
     "build": "node build.mjs",
+    "sync-cli": "node sync-cli.mjs",
     "test": "node --test \"test/**/*.test.mjs\"",
     "dev": "node build.mjs && npx --yes serve dist"
   },
