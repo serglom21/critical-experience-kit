@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Tests for `ce propose` — deriving journey candidates from source.
+Tests for `sentry-cex propose` — deriving journey candidates from source.
 
 Five bugs got caught by running this against a realistic repo rather than a
 minimal fixture, and each has a named regression test below. They all had the same
@@ -272,7 +272,7 @@ class TestOutputContract(unittest.TestCase):
             [sys.executable, str(CLI), "propose", "--repo", str(repo({"a.txt": "x"})),
              "--out", "/dev/null"], capture_output=True, text=True)
         self.assertEqual(p.returncode, 2)
-        self.assertIn("ce init", p.stderr)
+        self.assertIn("sentry-cex init", p.stderr)
 
     def test_skips_secret_files(self):
         """Propose used to be willing to open anything with a code suffix. A

@@ -90,7 +90,7 @@ start_span only          envelopes=0  spans=[]
 start_transaction root   envelopes=1  spans=['signup', 'signup.submitted']
 ```
 
-`ce local` calls this out by name when zero envelopes arrive, because "my app ran fine and your collector got nothing" is otherwise a long debugging session.
+`sentry-cex local` calls this out by name when zero envelopes arrive, because "my app ran fine and your collector got nothing" is otherwise a long debugging session.
 
 ## Honest limits
 

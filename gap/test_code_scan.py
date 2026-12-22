@@ -233,21 +233,21 @@ class TestThreeStatesEndToEnd(unittest.TestCase):
 
     def _pipeline(self, files: dict[str, str], extra_spec: list[str] | None = None):
         d = repo(files)
-        ce = [sys.executable, str(self.KIT / "cli.py")]
-        subprocess.run(ce + ["init", "--out", str(d), "--journey-id", "checkout"],
+        cex = [sys.executable, str(self.KIT / "cli.py")]
+        subprocess.run(cex + ["init", "--out", str(d), "--journey-id", "checkout"],
                        capture_output=True, check=True)
-        subprocess.run(ce + ["intake", "--declared", str(d / "journeys.yaml"),
+        subprocess.run(cex + ["intake", "--declared", str(d / "journeys.yaml"),
                              "--out-json", str(d / "resolved.json")],
                        capture_output=True, check=True)
-        subprocess.run(ce + ["scan", "--repo", str(d), "--out", str(d / "observed.json"),
+        subprocess.run(cex + ["scan", "--repo", str(d), "--out", str(d / "observed.json"),
                              "--quiet"], capture_output=True, check=True)
-        r = subprocess.run(ce + ["gap", "--resolved", str(d / "resolved.json"),
+        r = subprocess.run(cex + ["gap", "--resolved", str(d / "resolved.json"),
                                  "--observed", str(d / "observed.json"),
                                  "--include-unready", "--out-md", str(d / "gap.md"),
                                  "--out-json", str(d / "gap.json")],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        s = subprocess.run(ce + ["spec", "--resolved", str(d / "resolved.json"),
+        s = subprocess.run(cex + ["spec", "--resolved", str(d / "resolved.json"),
                                  "--gap", str(d / "gap.json"), "--out-dir", str(d / "specs"),
                                  "--rubric", *(extra_spec or [])],
                            capture_output=True, text=True)

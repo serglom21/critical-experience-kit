@@ -11,7 +11,7 @@ of their predicates match. If none match, the spec stays span-only.
 
 Every companion hangs off a **failed, already-actionable** gap rule
 (`spec/generate.py` `ACTIONABLE` / `build_requirements`). Deterministic; no LLM.
-`ce` still emits no application code.
+`sentry-cex` still emits no application code.
 
 The 5% sample-rate guard is the same threshold `gap/rules.md` already uses
 (`traces_sample_rate` below 5% is low-confidence for span absence). If the rate

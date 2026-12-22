@@ -1,6 +1,6 @@
-# ce explorer proxy
+# sentry-cex explorer proxy
 
-A small Vercel function that holds the OpenRouter key for `ce explore --mode openrouter`, so the
+A small Vercel function that holds the OpenRouter key for `sentry-cex explore --mode openrouter`, so the
 packaged CLI never ships it. Anyone who installs a package can read a key inside it; here the key
 lives only in this function's environment, and each SE or customer gets a personal token.
 
@@ -9,10 +9,10 @@ What it does on every request to `POST /api/v1/chat/completions`:
 - **Checks the caller's token.** Tokens are stored as SHA-256 hashes, so the env var never holds a
   usable token. Wrong or missing → `401`.
 - **Allows only the explorer's model** (`anthropic/claude-sonnet-5.5` by default) and only the
-  fields `ce explore` sends. Provider routing, plugins and anything else are dropped. Streaming is refused.
+  fields `sentry-cex explore` sends. Provider routing, plugins and anything else are dropped. Streaming is refused.
 - **Caps output** at 32,000 tokens per request and the request body at 3.5 MB.
 - **Optional daily budget per token** (20M tokens/day by default) when Upstash Redis is connected.
-  A spent budget returns `402`, which `ce explore` reports without retrying.
+  A spent budget returns `402`, which `sentry-cex explore` reports without retrying.
 - **Logs one line per request**: who, model, status, token counts, latency. It never logs the prompt, the
   response, a token or the key.
 
@@ -57,13 +57,13 @@ Env var changes take effect on the next deployment: redeploy after adding or rem
 
 ```bash
 export CE_PROXY_TOKEN=cep_…            # your personal token
-ce explore --repo . --mode openrouter --out ce-work
+sentry-cex explore --repo . --mode openrouter --out ce-work
 ```
 
-`ce` uses `https://ce-proxy.sentry.dev` by default (`DEFAULT_PROXY_URL` in `gap/explore.py`).
+`sentry-cex` uses `https://ce-proxy.sentry.dev` by default (`DEFAULT_PROXY_URL` in `gap/explore.py`).
 For another deployment, also set `CE_PROXY_URL=https://<your-project>.vercel.app`.
 
-`ce explore` prints `… via the ce proxy` when it is using it. With a proxy token or
+`sentry-cex explore` prints `… via the sentry-cex proxy` when it is using it. With a proxy token or
 `CE_PROXY_URL` set, it never sends `OPENROUTER_API_KEY` anywhere, even if that is also set.
 
 ## Manage tokens

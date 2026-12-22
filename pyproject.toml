@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "critical-experience-kit"
+name = "sentry-cex"
 version = "0.1.0"
 description = "Generate, verify, and grade Sentry critical-experience instrumentation without writing the customer's code"
 # 3.9, not 3.10. PEP 604 unions (`str | None`) appear throughout, but every module
@@ -29,7 +29,7 @@ validate = ["jsonschema>=4.18"]
 dev = ["jsonschema>=4.18"]
 
 [project.scripts]
-ce = "cli:main"
+sentry-cex = "cli:main"
 
 [project.urls]
 Documentation = "CUSTOMER.md"

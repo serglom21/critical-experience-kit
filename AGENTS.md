@@ -1,4 +1,4 @@
-# Working on `ce`
+# Working on `sentry-cex`
 
 Read `HANDOFF.md` before making architectural changes. This file is the short
 version: the invariants that look arbitrary from inside a single file and are
@@ -6,13 +6,13 @@ expensive to rediscover.
 
 ## What this is
 
-`ce` helps a Sentry Solutions Engineer get a customer's **business journeys**
+`sentry-cex` helps a Sentry Solutions Engineer get a customer's **business journeys**
 instrumented — without writing the customer's code. It produces documents
 (markdown, JSON, YAML) that the customer's own AI coding agent implements. Nothing
 here emits application code, by design.
 
-The SE often has no clone. The customer runs `ce discover` / `ce review` /
-`ce report` from their service root; working files land in `ce-work/`. Specs
+The SE often has no clone. The customer runs `sentry-cex discover` / `sentry-cex review` /
+`sentry-cex report` from their service root; working files land in `ce-work/`. Specs
 the agent and Warden need are copied to tracked `.agents/journeys/`. See
 `CUSTOMER.md`.
 
@@ -25,7 +25,7 @@ OTel semconv output. Customer wrappers: `discover` (explore or propose, picked b
 ## Invariants — do not break these
 
 1. **Never generate application code.** The constraint is context locality, not
-   model quality: even when the customer runs `ce` in their repo, their security
+   model quality: even when the customer runs `sentry-cex` in their repo, their security
    team approved *their* model to write code. The deliverable is a spec.
 2. **Only ask for what is missing.** Every requirement in a generated spec derives
    from a *failed* gap rule. Things that already work become rubric `guards`, not
@@ -46,7 +46,7 @@ OTel semconv output. Customer wrappers: `discover` (explore or propose, picked b
    not a validation error.
 8. **Write working files only under a designated workdir** (default `ce-work/`),
    gitignored. Never `.ce-observed.json` in cwd. The customer-facing **contract**
-   is the exception: `ce report` copies `*-SPEC.md` to tracked `.agents/journeys/`
+   is the exception: `sentry-cex report` copies `*-SPEC.md` to tracked `.agents/journeys/`
    and may scaffold `AGENTS.md`, a Cursor rule, and `warden.toml` — Warden no-ops
    without a spec in-repo. Tested.
 9. **Provenance on every artifact.** Source-derived vs telemetry-derived vs
@@ -56,7 +56,7 @@ OTel semconv output. Customer wrappers: `discover` (explore or propose, picked b
 10. **The model proposes, the validator disposes.** In `gap/explore.py` every citation is
     checked against the repo; confidence is computed, never copied from the model; a journey
     with fewer than two grounded steps is dropped. Do not add a path that trusts model output.
-11. **A correlation key identifies one journey.** `ce intake` merges candidates that share
+11. **A correlation key identifies one journey.** `sentry-cex intake` merges candidates that share
     one, so `explore` namespaces collisions. A shared `organization.slug` once merged two
     journeys into one.
 12. **Measure discovery changes.** Run `bench/score.py` against `bench/ground_truth/` before
@@ -64,7 +64,7 @@ OTel semconv output. Customer wrappers: `discover` (explore or propose, picked b
 13. **The packaged CLI never carries the OpenRouter key.** `proxy/` (Vercel) holds it and
     issues revocable per-person tokens. With `CE_PROXY_TOKEN` or `CE_PROXY_URL` set, `explore.py` must not send
     `OPENROUTER_API_KEY` anywhere. `proxy/` is a separate Node project: not in the Python
-    package, not imported by `ce`.
+    package, not imported by `sentry-cex`.
 
 ## External facts already verified — do not re-litigate
 
@@ -101,7 +101,7 @@ OTel semconv output. Customer wrappers: `discover` (explore or propose, picked b
 
 ```bash
 source .venv/bin/activate     # or: python3 -m venv .venv && pip install -e .
-ce doctor
+sentry-cex doctor
 for d in intake gap registry_gen eval eval/runtime spec; do
   (cd $d && python3 -m unittest discover -s . -p 'test_*.py'); done
 python3 -m unittest test_pipeline test_cli test_py39_compat

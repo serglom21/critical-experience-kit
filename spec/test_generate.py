@@ -210,7 +210,7 @@ if __name__ == "__main__":
 
 
 class TestAbsentJourneys(unittest.TestCase):
-    """First run on Supabase: both kept journeys had zero spans. `ce report` printed
+    """First run on Supabase: both kept journeys had zero spans. `sentry-cex report` printed
     'error: nothing to generate.' and stopped, with no hint that --include-absent exists."""
 
     def _run(self, *extra):
@@ -231,7 +231,7 @@ class TestAbsentJourneys(unittest.TestCase):
         rc, err, _ = self._run()
         self.assertEqual(rc, 2)
         self.assertIn("no instrumentation yet (checkout)", err)
-        self.assertIn("ce report --include-absent", err)
+        self.assertIn("sentry-cex report --include-absent", err)
 
     def test_include_absent_writes_the_spec(self):
         rc, _, d = self._run("--include-absent")

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Tests for `ce review`.
+Tests for `sentry-cex review`.
 
 The wrong path was: discover proposed `web`, nobody edited YAML, report spec'd
 a frontend directory. Default-drop + POST apply + the `.reviewed` stamp are
@@ -109,13 +109,13 @@ class TestGuidedPage(unittest.TestCase):
         self.assertIn("Now (current)", html)
         self.assertIn("If you keep this", html)
         self.assertIn("does not modify code", html)
-        self.assertIn("ce does not patch your app", html)
+        self.assertIn("sentry-cex does not patch your app", html)
         self.assertIn("POST /api/checkout/session", html)
         self.assertIn("data-tab=\"now\"", html)
         self.assertIn("data-tab=\"after\"", html)
         self.assertIn("immediate response", html)
         self.assertIn("Proposed from source", html)
-        self.assertIn("ce review --agent", html)
+        self.assertIn("sentry-cex review --agent", html)
 
     def test_expected_span_names_follow_the_spec_convention(self):
         self.assertEqual(
@@ -318,7 +318,7 @@ if __name__ == "__main__":
 
 
 class TestAgentReview(unittest.TestCase):
-    """`ce review --agent`: the same decision, asked in the person's coding-agent chat."""
+    """`sentry-cex review --agent`: the same decision, asked in the person's coding-agent chat."""
 
     def _work(self):
         d = Path(tempfile.mkdtemp())
@@ -332,7 +332,7 @@ class TestAgentReview(unittest.TestCase):
         self.assertIn("`checkout`", text)
         self.assertIn("POST /api/checkout/session", text)
         self.assertIn("Do not choose, suggest\nor default a level", text)
-        self.assertIn("ce review --apply", text)
+        self.assertIn("sentry-cex review --apply", text)
         self.assertIn(f"up to {MAX_PICKS}", text.lower())
         # folders stay out of the main list
         self.assertIn("Likely not journeys: `web`", text)

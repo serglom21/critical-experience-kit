@@ -72,16 +72,16 @@ directory when the **SE** has a clone.
 ~/tools/ce-kit                          the kit (pip install the wheel)
 ~/code/their-service                    their repo
 ~/code/their-service/ce-work/           gitignored working files
-~/code/their-service/.agents/journeys/  tracked specs (after `ce report`)
+~/code/their-service/.agents/journeys/  tracked specs (after `sentry-cex report`)
 ```
 
 Customer path (no clone needed on the SE side):
 
 ```bash
 cd ~/code/their-service
-ce discover
-ce review            # local page: keep 2–3, set business_impact
-ce report            # specs → .agents/journeys/ (tracked) + ce-work/ (gitignored)
+sentry-cex discover
+sentry-cex review            # local page: keep 2–3, set business_impact
+sentry-cex report            # specs → .agents/journeys/ (tracked) + ce-work/ (gitignored)
 # see CUSTOMER.md §4 for the agent prompt
 ```
 
@@ -94,29 +94,29 @@ SE path with a clone still works: `--repo` / `--out` can point anywhere.
 # once
 python3 -m venv ~/.venvs/ce && source ~/.venvs/ce/bin/activate
 pip install -e ~/tools/ce-kit
-ce doctor
+sentry-cex doctor
 
 # per engagement — run these from your work dir
 mkdir -p ~/work/acme-checkout && cd ~/work/acme-checkout
-ce init --out . --journey-id checkout --journey-name Checkout
+sentry-cex init --out . --journey-id checkout --journey-name Checkout
 # edit journeys.yaml
-ce intake --declared journeys.yaml --out-json resolved.json
+sentry-cex intake --declared journeys.yaml --out-json resolved.json
 
 # read their source — repo can be anywhere
-ce scan --repo ~/code/their-service --out observed.json
-ce gap --resolved resolved.json --observed observed.json --include-unready \
+sentry-cex scan --repo ~/code/their-service --out observed.json
+sentry-cex gap --resolved resolved.json --observed observed.json --include-unready \
   --out-md gap.md --out-json gap.json
 
 # or drive the service for real telemetry; --cwd runs the command in their repo
-ce local --resolved resolved.json --journey checkout \
+sentry-cex local --resolved resolved.json --journey checkout \
   --cwd ~/code/their-service --drive 'npm run e2e' \
   --out-md gap-live.md --out-json gap-live.json
 
-ce profile --observed observed.json --gap gap.json --out-md profile.md
-ce spec --resolved resolved.json --gap gap.json --out-dir specs --rubric
+sentry-cex profile --observed observed.json --gap gap.json --out-md profile.md
+sentry-cex spec --resolved resolved.json --gap gap.json --out-dir specs --rubric
 ```
 
-`ce local` from inside the service repo still leaves `git status` clean except for
+`sentry-cex local` from inside the service repo still leaves `git status` clean except for
 `ce-work/` (gitignored) when you omit `--out-*`. Explicit `--out-json` still wins.
 
 ## Install and run against a service
@@ -124,45 +124,45 @@ ce spec --resolved resolved.json --gap gap.json --out-dir specs --rubric
 ```bash
 pip install git+https://github.com/serglom21/critical-experience-kit   # customers and SEs
 pip install -e .            # kit development, from a clone
-ce doctor                   # what's installed, what's missing, and what each gap blocks
-ce discover                 # from the service root — writes ce-work/
+sentry-cex doctor                   # what's installed, what's missing, and what each gap blocks
+sentry-cex discover                 # from the service root — writes ce-work/
 ```
 
 Python 3.9+. The only hard dependency is PyYAML — `jsonschema` is optional and degrades to structural checks, everything else is stdlib. Runs on a locked-down machine with no egress.
 
-**`ce local` is the command for a locally running service.** It starts a Sentry envelope collector, exports a DSN into your command's environment, runs it, and grades the telemetry that arrives:
+**`sentry-cex local` is the command for a locally running service.** It starts a Sentry envelope collector, exports a DSN into your command's environment, runs it, and grades the telemetry that arrives:
 
 ```bash
-ce local --resolved resolved.json --journey checkout \
+sentry-cex local --resolved resolved.json --journey checkout \
   --drive 'npm run e2e' --out-md gap.md --out-json gap.json
 ```
 
 **No Sentry account needed, and language-agnostic** — the DSN is the only contract. Verified end to end against a Python service using `sentry-sdk` and a Node service using `@sentry/node`. Use `--dsn-env` if your stack reads a different variable.
 
-### Discovering journeys in any language: `ce explore`
+### Discovering journeys in any language: `sentry-cex explore`
 
-`ce propose` guesses journeys from directory and function names in JS/TS and Python. On
-real repos that failed (see `bench/README.md`: Supabase 0 of 14 in its top 5). `ce explore`
+`sentry-cex propose` guesses journeys from directory and function names in JS/TS and Python. On
+real repos that failed (see `bench/README.md`: Supabase 0 of 14 in its top 5). `sentry-cex explore`
 replaces guessing with evidence + reading, and works on any language:
 
 ```bash
-ce signals --repo . --brief ce-work/signals.md          # e2e names, analytics, docs, hot dirs
+sentry-cex signals --repo . --brief ce-work/signals.md          # e2e names, analytics, docs, hot dirs
 
 # A. the customer's own agent/model does the reading (nothing leaves their machine)
-ce explore --repo . --mode task --out ce-work           # writes ce-work/discovery-task.md
+sentry-cex explore --repo . --mode task --out ce-work           # writes ce-work/discovery-task.md
 #    their agent reads the repo, writes ce-work/discovery.json, then:
-ce explore --repo . --ingest ce-work/discovery.json --out ce-work
+sentry-cex explore --repo . --ingest ce-work/discovery.json --out ce-work
 
-# B. an LLM explores here, through the hosted ce proxy (holds the OpenRouter key; see proxy/).
-#    Plain `ce discover` picks this automatically when the token is set. The proxy address
+# B. an LLM explores here, through the hosted sentry-cex proxy (holds the OpenRouter key; see proxy/).
+#    Plain `sentry-cex discover` picks this automatically when the token is set. The proxy address
 #    defaults to https://ce-proxy.sentry.dev; CE_PROXY_URL overrides it.
 export CE_PROXY_TOKEN=cep_...
-ce explore --repo . --mode openrouter --out ce-work
+sentry-cex explore --repo . --mode openrouter --out ce-work
 #    or straight to OpenRouter with your own key (development):
 #    export OPENROUTER_API_KEY=...                       # model: --model or CE_EXPLORER_MODEL
 
 # either way it plugs into the normal flow
-ce discover --explorer {task|openrouter|ingest} [--discovery ce-work/discovery.json]
+sentry-cex discover --explorer {task|openrouter|ingest} [--discovery ce-work/discovery.json]
 ```
 
 The model **proposes**; a mechanical validator **disposes**. Every cited file must exist,
@@ -176,31 +176,31 @@ Which command you start with depends on what the service already has. All three 
 
 | State | Service has | Start with | Then |
 | --- | --- | --- | --- |
-| **A** | Sentry installed, no journey coverage | `ce local --drive '<cmd>'` | `ce profile` → tier reads *automatic only*, the strongest pitch line |
-| **B** | **No Sentry at all** | `ce propose --repo .` then `ce scan --repo .` | `ce spec ... --include-absent` — the spec must include SDK install |
-| **C** | Some custom instrumentation, improvable | either | `ce spec` asks only for the **delta** and guards what exists |
+| **A** | Sentry installed, no journey coverage | `sentry-cex local --drive '<cmd>'` | `sentry-cex profile` → tier reads *automatic only*, the strongest pitch line |
+| **B** | **No Sentry at all** | `sentry-cex propose --repo .` then `sentry-cex scan --repo .` | `sentry-cex spec ... --include-absent` — the spec must include SDK install |
+| **C** | Some custom instrumentation, improvable | either | `sentry-cex spec` asks only for the **delta** and guards what exists |
 
 ```bash
 # Don't hand-author journeys — derive candidates from the code first
-ce propose --repo . --out journeys.yaml --report proposal.md
+sentry-cex propose --repo . --out journeys.yaml --report proposal.md
 # review journeys.yaml: set business_impact, confirm step order and outcomes
-ce intake --discovered journeys.yaml --out-json resolved.json
+sentry-cex intake --discovered journeys.yaml --out-json resolved.json
 
 # State B or C — read the source, no telemetry required
-ce scan --repo . --out observed.json
-ce gap --resolved resolved.json --observed observed.json --include-unready --out-md gap.md
+sentry-cex scan --repo . --out observed.json
+sentry-cex gap --resolved resolved.json --observed observed.json --include-unready --out-md gap.md
 ```
 
-`ce scan` handles JS/TS and Python, detects each SDK family separately, and stamps `_provenance` on its output: it shows instrumentation that was **written**, not that it *runs*. Counts are synthetic, so the gap analyzer suppresses extent rather than printing a fabricated percentage, and attribute types it can't prove from a literal are listed in `unprovable_types` instead of guessed. Run `ce local` later to confirm execution and resolve types.
+`sentry-cex scan` handles JS/TS and Python, detects each SDK family separately, and stamps `_provenance` on its output: it shows instrumentation that was **written**, not that it *runs*. Counts are synthetic, so the gap analyzer suppresses extent rather than printing a fabricated percentage, and attribute types it can't prove from a literal are listed in `unprovable_types` instead of guessed. Run `sentry-cex local` later to confirm execution and resolve types.
 
 For **State C** the spec generator does the right thing by construction — every requirement derives from a *failed* rule, so existing spans and attributes land in the rubric's `guards` (protected against regression) rather than being re-requested.
 
-If a service genuinely emits nothing, `ce local --allow-empty` records a zero-coverage baseline instead of erroring.
+If a service genuinely emits nothing, `sentry-cex local --allow-empty` records a zero-coverage baseline instead of erroring.
 
 Two things to know before pointing it at your own service:
 
 - **`--drive` must actually exercise the journey.** A path never driven looks identical to a path never instrumented.
-- **Python SDK:** the journey root must be `sentry_sdk.start_transaction(...)`. A bare `start_span` with no active transaction is an orphan and the SDK **drops it silently** — the app exits 0 and sends nothing. `ce local` names this case explicitly when zero envelopes arrive, because it looks like a collector bug and isn't.
+- **Python SDK:** the journey root must be `sentry_sdk.start_transaction(...)`. A bare `start_span` with no active transaction is an orphan and the SDK **drops it silently** — the app exits 0 and sends nothing. `sentry-cex local` names this case explicitly when zero envelopes arrive, because it looks like a collector bug and isn't.
 
 ## What each piece does
 
@@ -277,9 +277,9 @@ weaver registry stats --future -r ./registry --format json
 
 ## Customer install (Warden)
 
-`ce report` vendors the skill under `.agents/skills/sentry-critical-experience/`
+`sentry-cex report` vendors the skill under `.agents/skills/sentry-critical-experience/`
 and writes `warden.toml` with `failOn = "off"` (comments on the implementation
-PR, never blocks merge). `ce` does not open a GitHub PR.
+PR, never blocks merge). `sentry-cex` does not open a GitHub PR.
 
 Once, in the service repo:
 

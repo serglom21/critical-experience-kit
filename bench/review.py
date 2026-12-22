@@ -33,7 +33,7 @@ STEPS = ("right", "partly", "wrong")
 def make(out: Path, sheet: Path) -> int:
     src = out / "discovery.validated.json"
     if not src.exists():
-        print(f"error: {src} not found; run `ce explore` first", file=sys.stderr)
+        print(f"error: {src} not found; run `sentry-cex explore` first", file=sys.stderr)
         return 2
     data = json.loads(src.read_text())
     if sheet.exists():
