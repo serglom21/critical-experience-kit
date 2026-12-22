@@ -35,11 +35,18 @@ import sys
 from pathlib import Path
 from typing import Any
 
+# Sibling modules load by bare name so `python3 spec/generate.py` and `import spec.generate`
+# both work (every stage is also a standalone script).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import questions as Q  # noqa: E402
+import signals_policy as SP  # noqa: E402
+import artifacts as ART  # noqa: E402
+
 # Rules that translate into a customer-facing requirement, and how.
 # Rules absent from this map are diagnostic only and never generate an ask.
 ACTIONABLE = {
     "CE-001", "CE-002", "CE-003", "CE-004", "CE-006",
-    "CE-007", "CE-008", "CE-009", "CE-010", "CE-011", "CE-013",
+    "CE-007", "CE-008", "CE-009", "CE-010", "CE-011", "CE-013", "CE-014",
 }
 
 DEPRECATED_TABLE_JS = [
@@ -157,11 +164,15 @@ def detect_sdks(observed: dict | None, explicit: list[str] | None) -> list[str]:
 
 # Same 5% guard as gap/analyze.py::LOW_CONFIDENCE_SAMPLE_RATE / gap/rules.md.
 # Below it, span aggregates lie; SIGNAL.md uses it to decide log/metric companions.
-COMPANION_SAMPLE_RATE = 0.05
+COMPANION_SAMPLE_RATE = 0.05  # retained for callers; no longer the gate (see signals_policy)
+PROVENANCE_ATTR = "journey.instrumented_by"
+PROVENANCE_VALUE = "sentry-cex"
 
 # SIGNAL.md "abandoned-only": these are non-success but Issues should not triage
 # them as coded failures. Not the same as inferring success_values.
 _ABANDONED_LIKE = frozenset({"abandoned", "cancelled", "canceled"})
+# A rejected run is the product working; it earns no error and no log unless asked.
+_REJECTED_LIKE = frozenset({"rejected"})
 # Used only to peel success-shaped values off outcome.values so the remainder
 # can be tested for abandoned-only. Never written into a spec as success_values.
 _SUCCESS_SHAPED = frozenset({
@@ -192,11 +203,13 @@ def merge_observed(observed: dict | None, gapdoc: dict | None) -> dict | None:
 
 
 def _has_triageable_failure(values: list | None) -> bool:
-    """True iff outcome.values has a non-success that is not only abandoned."""
+    """True iff outcome.values has a failure: a non-success that is not only abandoned
+    or rejected. A rejected run is the product working (validation said no), so it does
+    not earn an error or a log by default; the skill's rule, see signals_policy."""
     vals = {str(v).strip().lower() for v in (values or []) if v is not None and str(v).strip()}
     if not vals:
         return False
-    return bool((vals - _SUCCESS_SHAPED) - _ABANDONED_LIKE)
+    return bool((vals - _SUCCESS_SHAPED) - _ABANDONED_LIKE - _REJECTED_LIKE)
 
 
 def _persists_across_surfaces(rj: dict) -> bool:
@@ -204,105 +217,37 @@ def _persists_across_surfaces(rj: dict) -> bool:
     return len({str(s).strip() for s in persists if s}) > 1
 
 
-def companion_signals(rj: dict, gj: dict, observed: dict | None = None) -> list[dict]:
-    """SIGNAL.md policy. Companions on failed actionable rules only. No LLM.
-
-    Each item: kind (error|log|metric), rule to hang on, why (WHY.md one-liner),
-    text (appended to that FR-*).
-    """
-    fails = fail_map(gj)
+def signal_plan(rj: dict, gj: dict, observed: dict | None = None) -> dict:
+    """The signal plan for one journey (see signals_policy). Deterministic, no LLM."""
     roles = rj.get("roles") or {}
-    rate = traces_sample_rate(observed)
-    out: list[dict] = []
-
-    corr = (roles.get("correlation_key") or {}).get("attribute")
-    fr = (roles.get("failure_reason") or {}).get("attribute")
+    qs, _recorded = Q.for_journey(rj)
     outcome = roles.get("outcome") or {}
-    oc_attr = outcome.get("attribute")
+    seen = (observed or {}).get("signals") or {}
+    if seen.get("loggers") or seen.get("metrics"):
+        # what the scan found is a default; a person's own record on the journey wins
+        rj = {**rj, "existing_signals": rj.get("existing_signals") or
+              {"loggers": seen.get("loggers") or [], "metrics": seen.get("metrics") or []}}
+    return SP.plan(
+        rj, fails=set(fail_map(gj)), rate=traces_sample_rate(observed),
+        triageable_failure=_has_triageable_failure(outcome.get("values")),
+        cross_surface=_persists_across_surfaces(rj),
+        question_tags=Q.tags(qs), question_ids=Q.ids(qs))
+
+
+def companion_signals(rj: dict, gj: dict, observed: dict | None = None) -> list[dict]:
+    """Signals beyond spans, chosen per fact by `signals_policy` (SIGNAL.md).
+
+    Each item: kind (error|log|metric), rule ("SIG"), serves (question ids), why, text.
+    Emitted as their own requirements, never appended to another rule's text.
+    """
+    roles = rj.get("roles") or {}
     segs = [s["attribute"] for s in (roles.get("actor_segment") or []) if s.get("attribute")]
-    mags = [m["attribute"] for m in (roles.get("magnitude") or []) if m.get("attribute")]
-
-    if "CE-008" in fails and _has_triageable_failure(outcome.get("values")):
-        fp = f"`{fr}`" if fr else "the coded failure reason"
-        key = f"`{corr}`" if corr else "the correlation key"
-        out.append({
-            "kind": "error",
-            "rule": "CE-008",
-            "why": "Issues will group by coded reason.",
-            "text": (
-                f"Also call `Sentry.captureException` / `sentry_sdk.capture_exception` "
-                f"so Seer and Issues can triage the failure. Fingerprint and tag with "
-                f"the **coded** {fp} — the exception message is not the grouper. Attach "
-                f"{key} on the scope. This does **not** replace the span attribute."
-            ),
-        })
-
-    sampled_out = rate is not None and rate < COMPANION_SAMPLE_RATE
-    if ("CE-004" in fails or "CE-008" in fails) and (sampled_out or _persists_across_surfaces(rj)):
-        log_rule = "CE-004" if "CE-004" in fails else "CE-008"
-        attrs = []
-        if corr:
-            attrs.append(f"`{corr}`")
-        attrs.append("the step id")
-        if fr:
-            attrs.append(f"the coded `{fr}`")
-        attr_list = ", ".join(attrs)
-        out.append({
-            "kind": "log",
-            "rule": log_rule,
-            "why": "Logs keep the instance when traces are sampled.",
-            "text": (
-                "Also emit one structured log (`Sentry.logger.*` / `sentry_sdk.logger.*`; "
-                "JS requires `enableLogs: true`) with a parameterized, low-cardinality "
-                f"body. Attributes: {attr_list}. No PII, no raw provider payload. Do not "
-                "log every happy-path info line. The log is not the only place the "
-                "correlation key or outcome may live."
-            ),
-        })
-
-    impact = (rj.get("business_impact") or "").strip().lower()
-    critical_undersampled = impact == "critical" and rate is not None and rate < 1
-    mag_fail = "CE-009" in fails or "CE-010" in fails
-    if mag_fail and mags and (sampled_out or critical_undersampled):
-        metric_rule = "CE-009" if "CE-009" in fails else "CE-010"
-        mag_list = ", ".join(f"`{m}`" for m in mags)
-        metric_attrs = []
-        if oc_attr:
-            metric_attrs.append(f"`{oc_attr}`")
-        metric_attrs.extend(f"`{s}`" for s in segs)
-        extra = ""
-        if metric_attrs:
-            extra = (" Put " + ", ".join(metric_attrs)
-                     + " on the metric if declared.")
-        no_id = (f" Do **not** put `{corr}` on the metric — a journey id is an "
-                 "instance id and explodes cardinality.") if corr else ""
-        out.append({
-            "kind": "metric",
-            "rule": metric_rule,
-            "why": "Metrics keep magnitude when traces are sampled.",
-            "text": (
-                f"Also emit an Application Metric so `{mags[0]}` survives sampling: "
-                "`Sentry.metrics.count` / `distribution` (JS SDK ≥ 10.25) or "
-                "`sentry_sdk.metrics.count` / `distribution` (Python ≥ 2.44). "
-                f"Name the metric from the attribute ({mag_list}).{extra}{no_id} "
-                "This does **not** replace the span attribute. Do **not** stringify "
-                "the number."
-            ),
-        })
-    return out
-
-
-def _attach_companions(reqs: list[dict], companions: list[dict]) -> None:
-    """Hang each companion on the first FR-* for its failed rule."""
-    by_rule: dict[str, list[dict]] = {}
-    for r in reqs:
-        by_rule.setdefault(r["rule"], []).append(r)
-    for c in companions:
-        targets = by_rule.get(c["rule"]) or []
-        if not targets:
-            continue
-        targets[0]["text"] = targets[0]["text"] + " " + c["text"]
-        targets[0]["companion"] = c["kind"]
+    return SP.companions(
+        signal_plan(rj, gj, observed),
+        outcome_attr=(roles.get("outcome") or {}).get("attribute"),
+        failure_attr=(roles.get("failure_reason") or {}).get("attribute"),
+        corr=(roles.get("correlation_key") or {}).get("attribute"),
+        segs=segs)
 
 
 # --------------------------------------------------------------------------
@@ -311,7 +256,17 @@ def _attach_companions(reqs: list[dict], companions: list[dict]) -> None:
 
 
 def build_requirements(rj: dict, gj: dict, observed: dict | None = None) -> list[dict]:
-    """One numbered requirement per failed, actionable rule. Nothing else."""
+    """One numbered requirement per failed, actionable rule, plus the signals chosen
+    for the ranked questions. Nothing else. See `build_requirements_ex` for what was
+    left out because nobody asked the question it answers."""
+    return build_requirements_ex(rj, gj, observed)[0]
+
+
+def build_requirements_ex(rj: dict, gj: dict, observed: dict | None = None):
+    """(requirements, deferred). `deferred` holds rule-derived requirements dropped
+    because the person recorded their questions and none of them needs it ("no question,
+    no requirement"). Without recorded questions nothing is dropped; the starter set is
+    assumed and every requirement is tagged with the questions it answers."""
     fails = fail_map(gj)
     steps = steps_of(rj)
     roles = rj["roles"]
@@ -438,9 +393,26 @@ def build_requirements(rj: dict, gj: dict, observed: dict | None = None) -> list
                 check={"kind": "any_attribute_present", "attributes": segs,
                        "impact": "normal"})
 
+    for f in fails.get("CE-014", []):
+        add(f"Rename so no span name, operation or attribute key carries variable data: "
+            f"{f['detail']}. Put the variable part in an attribute value instead. A name "
+            "that embeds an id, email or URL is scrubbed or splits into one group per run, "
+            "and the §7 queries then return nothing.", "CE-014", "rename, not new code")
+
+    # Signals beyond spans: each is its own requirement, tied to the question it serves
+    # (signals_policy). They are prose-only: no machine check can tell a log was needed.
     companions = companion_signals(rj, gj, observed)
-    _attach_companions(reqs, companions)
+    for c in companions:
+        add(c["text"], "SIG", c["why"], check=None)
+        reqs[-1]["companion"] = c["kind"]
+        reqs[-1]["serves"] = list(c.get("serves") or [])
     kinds = {c["kind"] for c in companions}
+
+    # Provenance: lets the before/after retrospective tell instrumented journeys from the
+    # rest. Exempt from "answers Qn" like the start/terminal spans.
+    add(f"Every journey span MUST carry the attribute `{PROVENANCE_ATTR}` = "
+        f"`{PROVENANCE_VALUE}`. It marks the instrumentation as produced from this spec; "
+        "it is a constant, never derived from user data.", "PROV", check=None)
 
     # Always last, always present. Both are negative checks — "must not" rules that
     # no amount of correct instrumentation can satisfy, only violate.
@@ -464,7 +436,23 @@ def build_requirements(rj: dict, gj: dict, observed: dict | None = None) -> list
                      "or metric attribute")
     add(f"No PII, card data, token, or raw provider payload may appear in any {pii_where}.",
         "-", check={"kind": "no_pii", "impact": "critical"})
-    return reqs
+
+    qs, recorded = Q.for_journey(rj)
+    asked = Q.ids(qs)
+    kept: list[dict] = []
+    deferred: list[dict] = []
+    for r in reqs:
+        serves = r.get("serves") or Q.answered_by(r["rule"], asked)
+        if serves:
+            r["serves"] = serves
+        elif recorded and r["rule"] in Q.RULE_QUESTIONS and r["rule"] not in Q.EXEMPT_RULES \
+                and r["rule"] != "CE-013":
+            deferred.append(r)
+            continue
+        kept.append(r)
+    for i, r in enumerate(kept, 1):
+        r["id"] = f"FR-{i:03d}"
+    return kept, deferred
 
 
 def build_rubric(rj: dict, gj: dict, gapdoc: dict, observed: dict | None = None) -> dict:
@@ -892,12 +880,60 @@ def _append_go(A, both: bool) -> None:
       "transaction finishes.\n")
 
 
+def code_checks(rj: dict, ctx: dict) -> list[str]:
+    """The skill's checks that need reading the code (J14, J15, J20, J21, J22). Stated as
+    things to verify, never as findings: a static name scan cannot tell."""
+    out = [
+        "The outcome is set where the run really ends: on every exit path, including a thrown "
+        "error and an early return, and from the response body rather than the HTTP status "
+        "alone.",
+        "A request rejected before the first step (bad input, auth) still gets an outcome "
+        "on a span, so rejected runs are counted.",
+        "The SDK's defaults do not drop what this journey reports: check which HTTP status "
+        "codes and span types the installed SDK version records, and do not assume the option "
+        "you would set is the one that applies.",
+    ]
+    if _persists_across_surfaces(rj):
+        out.insert(0, "Every page or service this journey crosses sends the same run id "
+                      f"(`{ctx.get('corr') or 'the correlation key'}`): read where each one "
+                      "assigns it and confirm it is the same identifier.")
+    rate = ctx.get("sample_rate")
+    if rate is not None and rate < 1 and _persists_across_surfaces(rj):
+        out.append(f"The trace sample rate is {rate:g} and the journey spans several "
+                   "surfaces: runs are sampled per trace, so a run can be half recorded. "
+                   "Say how runs will be sampled together, or accept estimated counts.")
+    return out
+
+
+def journey_ctx(rj: dict, observed: dict | None = None) -> dict:
+    """The names every companion file shares (queries, dashboard, brief)."""
+    steps = steps_of(rj)
+    roles = rj.get("roles") or {}
+    names = [expected_name(rj["id"], st, i == 0) for i, st in enumerate(steps)]
+    mags = [m["attribute"] for m in (roles.get("magnitude") or []) if m.get("attribute")]
+    return {
+        "jid": rj["id"], "name": rj.get("name") or rj["id"],
+        "first": names[0] if names else rj["id"], "terminal": names[-1] if names else rj["id"],
+        "spans": names,
+        "outcome": (roles.get("outcome") or {}).get("attribute"),
+        "reason": (roles.get("failure_reason") or {}).get("attribute"),
+        "corr": (roles.get("correlation_key") or {}).get("attribute"),
+        "value": mags[0] if mags else None,
+        "segs": [x["attribute"] for x in (roles.get("actor_segment") or []) if x.get("attribute")],
+        "sample_rate": traces_sample_rate(observed),
+        "owner": rj.get("owner"), "impact": (rj.get("business_impact") or None),
+    }
+
+
 def render_spec(rj: dict, gj: dict, gapdoc: dict, sdks: list[str] | None = None,
                 observed: dict | None = None) -> str:
     observed = merge_observed(observed, gapdoc)
-    reqs = build_requirements(rj, gj, observed)
+    reqs, deferred = build_requirements_ex(rj, gj, observed)
     companions = companion_signals(rj, gj, observed)
     kinds = {c["kind"] for c in companions}
+    plan = signal_plan(rj, gj, observed)
+    qs, q_recorded = Q.for_journey(rj)
+    ctx = journey_ctx(rj, observed)
     crit = build_acceptance(rj, gj)
     steps = steps_of(rj)
     roles = rj["roles"]
@@ -926,6 +962,22 @@ def render_spec(rj: dict, gj: dict, gapdoc: dict, sdks: list[str] | None = None,
     A(f"| **Minimum SDK** | {'; '.join(mins)} |")
     if sdk_absent(observed):
         A("| **Sentry today** | Not installed: this spec includes setup (§5 *Setup*) |")
+    A(f"| **Impact** | {ctx['impact'] or 'not set (a person sets it; this tool never infers it)'} |")
+    A("| **Questions** | " + "; ".join(f"{q['id']} {q['text']}" for q in qs)
+      + ("" if q_recorded else " *(starter set assumed; none recorded)*") + " |")
+    sig = ["spans"] + (["errors"] if plan["errors"] else []) + (["logs"] if plan["logs"] else []) \
+        + (["metrics"] if plan["metrics"] else [])
+    sig_txt = ", ".join(sig)
+    if len(sig) == 1 and plan["spans_enough"]:
+        sig_txt += f" only: spans are enough ({plan['spans_enough']})."
+    elif len(sig) == 1 and plan.get("spans_only_note"):
+        sig_txt += f" only. {plan['spans_only_note']}"
+    if plan["declined"]:
+        sig_txt += f" (declined: {', '.join(plan['declined'])})"
+    A(f"| **Signals** | {sig_txt} |")
+    rate = ctx["sample_rate"]
+    A(f"| **Sampling** | {'unknown' if rate is None else f'{rate:g}'} |")
+    A(f"| **Owner** | {ctx['owner'] or 'not set'} |")
     A(f"| **Requirements** | {len(reqs)} |")
     A("| **Status** | Draft — review before implementing |")
     A("")
@@ -1006,10 +1058,27 @@ def render_spec(rj: dict, gj: dict, gapdoc: dict, sdks: list[str] | None = None,
           f"{attr_state('CE-011', s['attribute'])} |")
     A("")
 
+    if plan["logs"] or plan["metrics"] or plan["errors"]:
+        A("## 3b. Logs, metrics and errors\n")
+        A("One signal per fact, each tied to the question it serves. Spans stay the "
+          "source of truth for steps and timing.\n")
+        A("| Signal | What | Serves |")
+        A("| --- | --- | --- |")
+        if plan["errors"]:
+            A("| Error | Coded failure reason, grouped by fingerprint | Q2 |")
+        if plan["logs"]:
+            A(f"| Log | {'Failed' + (' and rejected' if plan['logs']['rejected'] else '')} runs, "
+              f"structured | {', '.join(plan['logs']['serves']) or '—'} |")
+        for m in plan["metrics"]:
+            A(f"| Metric | `{m['name'].replace('<journey>', ctx['jid'])}` ({m['kind']}) | "
+              f"{', '.join(m['serves']) or '—'} |")
+        A("")
+
     A("## 4. Requirements\n")
     for r in reqs:
         tag = f" *({r['note']})*" if r["note"] else ""
-        A(f"**{r['id']}** — {r['text']}{tag}\n")
+        ans = f" *({Q.label(r['serves'])})*" if r.get("serves") else ""
+        A(f"**{r['id']}** — {r['text']}{tag}{ans}\n")
 
     A("## 5. Sentry SDK API reference\n")
     _append_api(L, sdks or ["javascript"], steps, companions, setup=sdk_absent(observed))
@@ -1017,6 +1086,10 @@ def render_spec(rj: dict, gj: dict, gapdoc: dict, sdks: list[str] | None = None,
     A("## 7. Acceptance criteria\n")
     A("Each is checkable in Trace Explorer with no setup — custom span attributes are "
       "searchable, groupable, and (when numeric) chartable with no declaration step.\n")
+    A("One query per ranked question, in the order they were asked:\n")
+    for c in ART.acceptance(ctx, qs):
+        A(f"**{c['id']}** — {c['text']}\n")
+    A("Structural checks:\n")
     for c in crit:
         A(f"**{c['id']}** — {c['text']}\n")
     A("Query windows are plan-gated: Developer 7 days, Team 14, Business 30. Aggregates "
@@ -1036,13 +1109,38 @@ def render_spec(rj: dict, gj: dict, gapdoc: dict, sdks: list[str] | None = None,
           "modify or remove existing spans beyond the rename in §4; refactor unrelated code; "
           "add dependencies.\n")
 
-    clar = rj.get("needs_clarification") or []
+    if deferred:
+        A("Left out because none of the ranked questions needs it (add the question with "
+          "`sentry-cex review` and re-run to bring it back):\n")
+        for r in deferred:
+            A(f"- {r['text'].split('. ')[0].rstrip('.')}.")
+        A("")
+
+    clar = list(rj.get("needs_clarification") or [])
+    if not q_recorded:
+        clar.append("No ranked business questions were recorded for this journey. This spec "
+                    "assumes the starter set in the Questions row; confirm it or replace it.")
+    A("## 9. Open questions\n")
     if clar:
-        A("## 9. Open questions\n")
         A("Resolve these before implementing. Do not guess.\n")
         for q in clar:
             A(f"- `[NEEDS CLARIFICATION]` {q}")
         A("")
+    A("Checks this tool cannot make from names and scans. Read the code and confirm each "
+      "before implementing; if one fails, stop and report it:\n")
+    for line in code_checks(rj, ctx):
+        A(f"- {line}")
+    A("")
+
+    A("## 10. Dashboard, saved queries and monitors (proposal)\n")
+    A(f"A dashboard plan is in `{ctx['jid']}-DASHBOARD.json`, one widget per ranked question. "
+      "It is a plan: this tool does not create it. Do not create dashboards or alerts as part "
+      "of this task.\n")
+    A("Saved Explore queries: one per question, named after it, using the query in §7.\n")
+    A("Monitor (the team creates it with `sentry-create-alert`):\n")
+    for line in ART.monitors_plan(ctx, plan):
+        A(f"- {line}")
+    A("")
     return "\n".join(L) + "\n"
 
 
@@ -1116,6 +1214,24 @@ def render_why(rj: dict, gj: dict, observed: dict | None = None) -> str:
 # --------------------------------------------------------------------------
 
 
+def write_companions(out_dir: Path, rj: dict, gj: dict, obs: dict | None,
+                     deferred: list[dict]) -> list[str]:
+    """BRIEF, DASHBOARD.json and HANDOFF next to the spec (the skill writes the same three)."""
+    plan = signal_plan(rj, gj, obs)
+    qs, recorded = Q.for_journey(rj)
+    ctx = journey_ctx(rj, obs)
+    notes = [f"Not specced, nobody asked: {r['text'].split('. ')[0].rstrip('.')}." for r in deferred]
+    jid = rj["id"]
+    files = {
+        f"{jid}-BRIEF.md": ART.brief_md(ctx, qs, recorded, plan, notes),
+        f"{jid}-DASHBOARD.json": ART.dashboard_text(ctx, qs, plan),
+        f"{jid}-HANDOFF.md": ART.handoff_md(jid, rj.get("sandbox")),
+    }
+    for name, text in files.items():
+        (out_dir / name).write_text(text)
+    return list(files)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Generate customer-facing instrumentation specs.")
     p.add_argument("--resolved", required=True)
@@ -1160,6 +1276,7 @@ def main(argv: list[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     written: list[str] = []
     absent: list = []
+    context_entries: list[dict] = []
 
     for gj in gapdoc["journeys"]:
         rj = by_id.get(gj["id"])
@@ -1185,7 +1302,10 @@ def main(argv: list[str] | None = None) -> int:
         spec_path.write_text(render_spec(rj, gj, gapdoc, sdks, obs))
         why_path.write_text(render_why(rj, gj, obs))
         written += [spec_path.name, why_path.name]
-        reqs = build_requirements(rj, gj, obs)
+        reqs, deferred = build_requirements_ex(rj, gj, obs)
+        written += write_companions(out_dir, rj, gj, obs, deferred)
+        context_entries.append({"id": rj["id"], "owner": rj.get("owner"),
+                                "impact": rj.get("business_impact")})
         note = ""
         if args.rubric:
             rubric = build_rubric(rj, gj, gapdoc, obs)
@@ -1198,6 +1318,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {spec_path.name} ({len(reqs)} requirements) and "
               f"{why_path.name}{note}", file=sys.stderr)
 
+    if context_entries:
+        (out_dir / "CONTEXT.md").write_text(ART.context_md(context_entries))
+        written.append("CONTEXT.md")
     if not written:
         if absent:
             # First run on Supabase: both kept journeys had zero spans, so the only output was

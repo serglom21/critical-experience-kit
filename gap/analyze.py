@@ -32,6 +32,9 @@ from pathlib import Path
 from typing import Any
 
 # Impact weights, from the Instrumentation Score spec.
+# A span name or key that embeds an id, email, URL, long hex run or long number.
+UNSAFE_NAME = re.compile(r"[0-9a-fA-F]{8,}|\d{5,}|@|\?|https?:")
+
 WEIGHTS = {"critical": 40, "important": 30, "normal": 20, "low": 10}
 
 # Score bands, same source.
@@ -364,6 +367,33 @@ def analyze_journey(journey: dict, obs: Observed) -> JourneyGap:
         "span", "normal", not drift,
         detail="; ".join(f"expected `{e}`, found `{a}`" for e, a in drift) or "none detected",
         example=drift[0][1] if drift else None,
+    ))
+
+    # CE-014 scrub-safe names (skill check J16). A span name or attribute key that carries
+    # an id, an email or a URL is scrubbed or splits into thousands of groups, so queries
+    # on it return nothing. Judged on the names the journey is bound to, not all spans.
+    bad = []
+    declared_names = [name for _, name, _ in expected]
+    attr_keys = [a for a in [
+        (roles.get("correlation_key") or {}).get("attribute"),
+        (roles.get("outcome") or {}).get("attribute"),
+        (roles.get("failure_reason") or {}).get("attribute"),
+        *[m.get("attribute") for m in (roles.get("magnitude") or [])],
+        *[x.get("attribute") for x in (roles.get("actor_segment") or [])],
+    ] if a]
+    for n in [*declared_names, *attr_keys]:
+        if UNSAFE_NAME.search(n) and n not in bad:
+            bad.append(n)
+    g.findings.append(Finding(
+        "CE-014", "Span names and attribute keys are scrub-safe",
+        "Sentry scrubs values that look like ids, emails or card numbers, and a name that "
+        "embeds one becomes a new group per run. The query on that name then returns nothing "
+        "while the code looks right. Variable data belongs in an attribute value, never in a "
+        "span name, an operation or an attribute key.",
+        "span", "important", not bad,
+        detail=("names that embed variable data: " + ", ".join(f"`{b}`" for b in bad))
+        if bad else "none detected",
+        entity=bad[0] if bad else None,
     ))
 
     # ---- attribute-level rules -------------------------------------------

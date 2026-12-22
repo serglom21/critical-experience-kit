@@ -235,6 +235,38 @@ class Journey:
         return None
 
     @property
+    def questions(self) -> list:
+        for c in sorted(self.contributions, key=lambda c: 0 if c["source"] == DECLARED else 1):
+            if c.get("questions"):
+                return c["questions"]
+        return []
+
+    @property
+    def signals(self) -> dict:
+        for c in sorted(self.contributions, key=lambda c: 0 if c["source"] == DECLARED else 1):
+            if c.get("signals"):
+                return c["signals"]
+        return {}
+
+    @property
+    def existing_signals(self) -> dict:
+        out: dict = {"loggers": [], "metrics": []}
+        for c in self.contributions:
+            ex = c.get("existing_signals") or {}
+            for k in out:
+                for n in ex.get(k) or []:
+                    if n not in out[k]:
+                        out[k].append(n)
+        return out if (out["loggers"] or out["metrics"]) else {}
+
+    @property
+    def sandbox(self) -> str | None:
+        for c in self.contributions:
+            if c.get("sandbox"):
+                return c["sandbox"]
+        return None
+
+    @property
     def excluded(self) -> bool:
         """A human marked this candidate as noise.
 
@@ -591,6 +623,10 @@ def to_json(journeys: list[Journey]) -> dict:
                 "business_impact": j.business_impact,
                 "observed_volume": j.observed_volume,
                 "owner": j.owner,
+                "questions": j.questions,
+                "signals": j.signals,
+                "existing_signals": j.existing_signals,
+                "sandbox": j.sandbox,
                 "spec_ready": j.spec_ready,
                 "blockers": j.blockers,
                 "undeclared_steps": j.undeclared_steps,

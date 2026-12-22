@@ -1,93 +1,66 @@
-# Signal companions
+# Choosing the signal for each fact
 
-When a generated spec may also ask for Issues, structured logs, or Application
-Metrics. The seven-role grammar is unchanged: those products are
-*implementations* of a role, not new roles. There is no `CE-014` “must emit a
-log.”
+Which of spans, errors, logs and metrics a generated spec asks for. Mirrors the "Choosing the
+signal for each fact" section of the `sentry-instrument-journeys` skill, and is implemented in
+`spec/signals_policy.py`. Deterministic; no LLM. `sentry-cex` still emits no application code.
 
-Default implementation is always the **span plus attribute** the spec already
-asks for (Trace Explorer join, correlation key). Companions fire only if **all**
-of their predicates match. If none match, the spec stays span-only.
+The seven-role grammar is unchanged. These products are *implementations* of a role, not new
+roles. The default is always the **span plus attribute** the spec already asks for. Anything
+beyond that must be tied to a ranked question (`spec/questions.py`): one signal per fact, each
+saying which question it serves.
 
-Every companion hangs off a **failed, already-actionable** gap rule
-(`spec/generate.py` `ACTIONABLE` / `build_requirements`). Deterministic; no LLM.
-`sentry-cex` still emits no application code.
+This replaces an earlier policy that added logs and metrics only when the sample rate was below
+5%. Sampling is now one input, not the gate.
 
-The 5% sample-rate guard is the same threshold `gap/rules.md` already uses
-(`traces_sample_rate` below 5% is low-confidence for span absence). If the rate
-is unknown, do not invent one.
+## Errors: `Sentry.captureException` / `sentry_sdk.capture_exception`
 
----
+Implements *failure reason* as something Issues and Seer can triage.
 
-## Custom error — `Sentry.captureException` / `sentry_sdk.capture_exception`
+**When** all of: the journey has a failed outcome (a non-success that is not only
+`abandoned`, `cancelled` or `rejected`); Q2 (why do they fail) is among the questions; the person
+did not decline errors.
 
-Implements *failure reason* as something Seer and Issues can triage.
+Fingerprint and tag with the coded failure reason, attach the correlation key on the scope. The
+exception message is not the grouper. Never as a substitute for the span attribute.
 
-**When** (all of):
+## Logs: `Sentry.logger.*` / `sentry_sdk.logger.*`
 
-1. `CE-008` failed.
-2. `outcome.values` includes a non-success that is not *only* `abandoned`
-   (e.g. `failed` / `declined` / `rejected`). Cancelled-only is treated like
-   abandoned-only.
+Implements failure detail a span attribute cannot hold.
 
-**Also:** attach the coded `failure_reason` as fingerprint/tag and the
-correlation key on the scope. The exception *message* is not the grouper.
+**When:** failed runs always. Rejected runs only when the person set `signals.log_rejected`, or
+when the log adds a reason the span lacks. Not declined.
 
-**Never:**
+Body parameterized and low-cardinality; attributes are the correlation key, step id and coded
+reason. No PII, no raw provider payload. JS needs `enableLogs: true`; Python logs are on by
+default. Never every happy-path run. If the scan found an existing logger, the spec says to add
+the fields there instead of a second one.
 
-- abandoned-only journeys (`completed, abandoned`)
-- health / HTTP 500 that auto-instrument already files
-- as a substitute for the span attribute
+## Metrics: `Sentry.metrics.count` / `distribution`
 
----
+Implements a fact spans cannot answer on their own. **At most three** per journey, named
+`<journey>.runs`, `<journey>.value`, `<journey>.duration`. JS SDK 10.25 or newer; Python
+`sentry-sdk` 2.44 or newer. Never an id as an attribute, never a stringified number, never the
+removed v9 `Sentry.metrics.increment`.
 
-## Structured logs — `Sentry.logger.*` / `sentry_sdk.logger.*`
+| Metric | When |
+| --- | --- |
+| `<journey>.runs` (count) | Q1 or Q7 is asked, and spans cannot count exactly: the sample rate is known and below 1, or the journey crosses surfaces |
+| `<journey>.value` (distribution) | A magnitude attribute exists, Q6 is asked or the person set the journey `critical`, and the sample rate is below 1 or the journey is `critical` |
+| `<journey>.duration` (distribution) | Q4 is asked, the journey is single-surface and the sample rate is known and below 1 |
 
-Implements *correlation / failure context* that sampling would drop. JS requires
-`enableLogs: true`. Python logs are on by default (`sentry-sdk` ≥ 2.35).
+If the code already counts an outcome (found by the scan), the spec says so and forbids a second
+counter for it.
 
-**When** (all of):
+## Spans are enough
 
-1. `CE-004` or `CE-008` failed.
-2. **Either** observed `traces_sample_rate` is set and **< 0.05**, **or** the
-   journey `correlation_key.persists_across` more than one surface (browser +
-   node), so one sampled trace cannot hold the instance.
+Said, with the reason, only when true: one process, a **known** sample rate of 1, and the outcome
+and failure reason on the span. If the sample rate is unknown the spec says "spans only for now"
+and names what to revisit once it is known. It never claims more than it can see.
 
-**Log body:** parameterized / low-cardinality. Attributes: correlation key, step
-id, coded failure reason. No PII, no raw provider payload (same prohibition as
-spans).
+## Who decides
 
-**Never:**
-
-- as the only place outcome or correlation key lives
-- on every info-level happy path
-- if sample rate is unknown **and** the journey does not persist across surfaces
-  — skip; do not invent a rate
-
----
-
-## Application Metrics — `Sentry.metrics.count` / `gauge` / `distribution`
-
-Implements *magnitude* when span `sum()` / `p50()` would lie because most traces
-are sampled out. JS SDK ≥ 10.25 (enabled by default). Python `sentry-sdk` ≥ 2.44
-(`sentry_sdk.metrics.*`).
-
-**When** (all of):
-
-1. `CE-009` or `CE-010` failed.
-2. A magnitude attribute is declared.
-3. **Either** `traces_sample_rate` is set and **< 0.05**, **or** `business_impact`
-   is `critical` **and** the sample rate is known and **< 1**.
-
-Metric name is derived from the attribute (`checkout.amount` → count/distribution
-with that attribute on the metric). Include the correlation key as a metric
-attribute only if cardinality is safe: a journey id is an **instance** id — **do
-not** put it on metrics. Put `outcome` / `actor_segment` if declared.
-
-**Never:**
-
-- the **removed v9** `Sentry.metrics.increment` / pre–Application Metrics
-  `Sentry.metrics` namespace
-- metrics as the only magnitude store
-- stringified numbers
-- inventing a sample rate so the companion can fire
+- **Critical** counts only when a person set it. It is never inferred.
+- **Declined** signals (`signals.declined` in `journeys.yaml`) are respected and recorded in the
+  spec header.
+- Logs and metrics spend quota and touch privacy, so `CONTEXT.md` records them as proposals that
+  need a name and a date. A tool cannot supply either.

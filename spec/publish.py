@@ -276,6 +276,42 @@ def _copy_skill(repo: Path) -> None:
     print(f"vendored Warden skill → {dest}", file=sys.stderr)
 
 
+def _copy_companions(src_dir: Path, dest: Path, jid: str) -> None:
+    """BRIEF, HANDOFF and DASHBOARD.json go next to the spec (the skill writes the same).
+
+    A dashboard file whose status is no longer "planned" was updated by a person or an
+    agent after the dashboard was created; overwriting it would lose the URL, so keep it.
+    """
+    for suffix in ("-BRIEF.md", "-HANDOFF.md", "-DASHBOARD.json"):
+        src = src_dir / f"{jid}{suffix}"
+        if not src.is_file():
+            continue
+        target = dest / src.name
+        if suffix == "-DASHBOARD.json" and target.is_file():
+            try:
+                status = json.loads(target.read_text()).get("status", "planned")
+            except Exception:  # noqa: BLE001
+                status = "planned"
+            if status != "planned":
+                print(f"kept {target}: status is {status!r}, not overwritten", file=sys.stderr)
+                continue
+        shutil.copy2(src, target)
+        print(f"wrote {target}", file=sys.stderr)
+
+
+def _copy_context(src_dir: Path, dest: Path) -> None:
+    """CONTEXT.md is the team's file once it exists: what it says outranks what a tool infers."""
+    src = src_dir / "CONTEXT.md"
+    target = dest / "CONTEXT.md"
+    if not src.is_file():
+        return
+    if target.is_file():
+        print(f"kept {target}: already exists, not overwritten", file=sys.stderr)
+        return
+    shutil.copy2(src, target)
+    print(f"wrote {target}", file=sys.stderr)
+
+
 def _copy_specs(work: Path, repo: Path) -> list[str]:
     src_dir = work / "specs"
     dest = repo / ".agents" / "journeys"
@@ -287,6 +323,8 @@ def _copy_specs(work: Path, repo: Path) -> list[str]:
         shutil.copy2(p, dest / p.name)
         ids.append(p.name[: -len("-SPEC.md")])
         print(f"wrote {dest / p.name}", file=sys.stderr)
+        _copy_companions(src_dir, dest, ids[-1])
+    _copy_context(src_dir, dest)
     # Never copy WHY.md — Warden and the agent must not implement from it.
     stale = sorted(q.name for q in dest.glob("*-SPEC.md")
                    if q.name[: -len("-SPEC.md")] not in ids)

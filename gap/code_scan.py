@@ -208,6 +208,82 @@ def guess_type(values: list[str]) -> str:
     return "string"      # unprovable → the conservative choice, flagged below
 
 
+# --------------------------------------------------------------------------
+# Existing signals: loggers and metrics the code already has, so the spec reuses them by
+# name instead of adding a second one (skill rule: "no second counter for an outcome the
+# code already counts"). Static, best-effort, capped; never a frequency.
+# --------------------------------------------------------------------------
+
+LOGGER_USE = re.compile(r"\b(logger|log|logging|structlog|loguru)\.(debug|info|warn|warning|error|exception|critical|fatal)\s*\(")
+LOGGER_LIB = re.compile(r"""["'](pino|winston|bunyan|log4js)["']|\b(?:import|from)\s+(structlog|loguru)\b|\blogging\.getLogger\b""")
+METRIC_NAME = re.compile(
+    r"""(?:\.(?:increment|incr|decrement|gauge|timing|histogram|distribution|count)\s*\(\s*|"""
+    r"""new\s+(?:\w+\.)?(?:Counter|Gauge|Histogram|Summary)\s*\(\s*\{[^}]*?name\s*:\s*|"""
+    r"""\b(?:Counter|Gauge|Histogram|Summary)\s*\(\s*|"""
+    r"""\.create(?:Counter|Histogram|UpDownCounter|ObservableGauge)\s*\(\s*)["']([\w.:/-]+)["']""")
+SENTRY_LOGGER = re.compile(r"\b(?:Sentry|sentry_sdk)\.logger\b")
+SENTRY_METRICS = re.compile(r"\b(?:Sentry|sentry_sdk)\.metrics\.(?:count|gauge|distribution)\b")
+CAPTURE_CALL = re.compile(r"\b(?:Sentry\.captureException|sentry_sdk\.capture_exception|sentry\.CaptureException)\s*\(")
+ENABLE_LOGS = re.compile(r"\benableLogs\s*:\s*true|\b_experiments\s*=\s*\{[^}]*enable_logs|\benable_logs\s*=\s*True")
+SAMPLER = re.compile(r"\b(?:tracesSampler|traces_sampler)\b")
+SCRUB_HOOK = re.compile(r"\b(?:beforeSend|before_send|beforeSendSpan|before_send_transaction|ignoreSpans)\b")
+PROPAGATION = re.compile(r"\b(?:tracePropagationTargets|trace_propagation_targets)\b")
+
+
+SAMPLE_RATE_LITERAL = re.compile(r"\btraces_?[sS]ample_?[rR]ate\s*[:=]\s*(0?\.\d+|[01](?:\.0+)?)\s*[,)}\n]")
+
+
+def scan_sample_rate(root: Path) -> float | None:
+    """The trace sample rate if source states ONE literal value; otherwise unknown.
+
+    A literal in `Sentry.init` can still be overridden by an environment variable or a
+    sampler function, so this is a hint the spec labels as such; two different literals
+    mean unknown, never a guess.
+    """
+    seen: set[float] = set()
+    for p in _iter_files(root, JS_SUFFIX | PY_SUFFIX):
+        try:
+            text = p.read_text(errors="ignore")
+        except OSError:
+            continue
+        for m in SAMPLE_RATE_LITERAL.finditer(text):
+            try:
+                seen.add(float(m.group(1)))
+            except ValueError:
+                pass
+    return seen.pop() if len(seen) == 1 else None
+
+
+def scan_signals(root: Path) -> dict:
+    loggers: dict[str, int] = {}
+    metrics: dict[str, int] = {}
+    found = {"sentry_logger": False, "sentry_metrics": False, "enable_logs": False,
+             "traces_sampler": False, "scrub_hook": False, "propagation_targets": False}
+    captures = 0
+    libs: set[str] = set()
+    for p in _iter_files(root, JS_SUFFIX | PY_SUFFIX | GO_SUFFIX):
+        try:
+            text = p.read_text(errors="ignore")
+        except OSError:
+            continue
+        for m in LOGGER_USE.finditer(text):
+            loggers[f"{m.group(1)}.{m.group(2)}"] = loggers.get(f"{m.group(1)}.{m.group(2)}", 0) + 1
+        for m in LOGGER_LIB.finditer(text):
+            libs.add(next((g for g in m.groups() if g), "logging"))
+        for m in METRIC_NAME.finditer(text):
+            metrics[m.group(1)] = metrics.get(m.group(1), 0) + 1
+        found["sentry_logger"] |= bool(SENTRY_LOGGER.search(text))
+        found["sentry_metrics"] |= bool(SENTRY_METRICS.search(text))
+        found["enable_logs"] |= bool(ENABLE_LOGS.search(text))
+        found["traces_sampler"] |= bool(SAMPLER.search(text))
+        found["scrub_hook"] |= bool(SCRUB_HOOK.search(text))
+        found["propagation_targets"] |= bool(PROPAGATION.search(text))
+        captures += len(CAPTURE_CALL.findall(text))
+    top = lambda d, n: [k for k, _ in sorted(d.items(), key=lambda kv: (-kv[1], kv[0]))[:n]]  # noqa: E731
+    return {"loggers": top(loggers, 3), "logger_libraries": sorted(libs),
+            "metrics": top(metrics, 5), "capture_calls": captures, **found}
+
+
 def build(root: Path, org: str) -> dict:
     js_names, js_attrs, js_imp, js_init = scan_js(root)
     py_names, py_attrs, py_imp, py_init = scan_python(root)
@@ -249,7 +325,7 @@ def build(root: Path, org: str) -> dict:
         "org": org,
         "dataset": "spans",
         "stats_period": "static-code-scan",
-        "traces_sample_rate": None,
+        "traces_sample_rate": scan_sample_rate(root),
         # Counts are synthetic — every span "seen" once, because source has no
         # frequency. `_synthetic_counts` tells the analyzer to suppress extent
         # instead of printing a fabricated percentage.
@@ -282,10 +358,16 @@ def build(root: Path, org: str) -> dict:
             "attributeSource": "HEURISTIC (namespace prefix)",
             "source_languages": "file suffixes walked, excluding SKIP_DIRS — used by "
                                 "spec generation when no SDK is installed (State B)",
+            "traces_sample_rate": "a single literal found in source, else null. Source can be "
+                                  "overridden by env or a sampler, so treat it as a hint.",
+            "signals": "HEURISTIC regex over source: existing loggers, metric names and "
+                       "Sentry capture/log/metric calls, so specs reuse them by name. "
+                       "Never a frequency.",
             "next": "run `sentry-cex local` once the service emits, to confirm these spans "
                     "actually execute and to resolve value types",
         },
         "unprovable_types": unprovable,
+        "signals": scan_signals(root),
     }
 
 

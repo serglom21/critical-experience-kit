@@ -50,6 +50,42 @@ class TestWardenPaths(unittest.TestCase):
             self.assertEqual(paths, ["app/refunds/**/*.py"])
 
 
+class TestCompanionFiles(unittest.TestCase):
+    def _work(self):
+        d = Path(tempfile.mkdtemp())
+        s = d / "work" / "specs"
+        s.mkdir(parents=True)
+        (s / "a-SPEC.md").write_text("spec")
+        (s / "a-WHY.md").write_text("why")
+        (s / "a-BRIEF.md").write_text("brief")
+        (s / "a-HANDOFF.md").write_text("handoff")
+        (s / "a-DASHBOARD.json").write_text('{"status": "planned", "v": 2}')
+        (s / "CONTEXT.md").write_text("generated context")
+        return d
+
+    def test_brief_handoff_dashboard_and_context_are_published_why_is_not(self):
+        import contextlib, io
+        d = self._work()
+        with contextlib.redirect_stderr(io.StringIO()):
+            _copy_specs(d / "work", d)
+        out = {p.name for p in (d / ".agents" / "journeys").iterdir()}
+        self.assertEqual(out, {"a-SPEC.md", "a-BRIEF.md", "a-HANDOFF.md", "a-DASHBOARD.json", "CONTEXT.md"})
+
+    def test_a_created_dashboard_and_an_existing_context_are_never_overwritten(self):
+        """Wrong output: a re-run replaced the dashboard URL the team had recorded and a
+        hand-written CONTEXT.md with the generated defaults."""
+        import contextlib, io
+        d = self._work()
+        dest = d / ".agents" / "journeys"
+        dest.mkdir(parents=True)
+        (dest / "a-DASHBOARD.json").write_text('{"status": "created", "dashboard_url": "https://x"}')
+        (dest / "CONTEXT.md").write_text("written by the team")
+        with contextlib.redirect_stderr(io.StringIO()):
+            _copy_specs(d / "work", d)
+        self.assertIn("created", (dest / "a-DASHBOARD.json").read_text())
+        self.assertEqual((dest / "CONTEXT.md").read_text(), "written by the team")
+
+
 class TestStaleSpecs(unittest.TestCase):
     """supabase/auth: 3 journeys kept, 11 specs in .agents/journeys/."""
 

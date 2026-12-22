@@ -105,6 +105,12 @@ Deliberately avoided: the aggregation bug in the reference implementation, where
 - **Criteria:** no observed span name normalizes to a declared step's expected name while differing literally.
 - **Rationale:** `checkout.payment_authorized` versus `checkout.payment.authorize` produces no error, no failing test, and no data — the team believes the step is instrumented while every query returns empty. Reported separately from "missing" because the fix is a rename, not new instrumentation.
 
+### CE-014 · span names and attribute keys are scrub-safe
+
+- **Target:** span · **Impact:** Important
+- **Criteria:** none of the journey's span names or role attribute keys contains a long hex run (8 or more characters), a number of 5 or more digits, an `@`, a `?` or a URL.
+- **Rationale:** Sentry scrubs values that look like ids, emails or card numbers, and a name that embeds one becomes a new group per run, so the query on that name returns nothing while the code looks right. Variable data belongs in an attribute value. Mirrors check J16 of the `sentry-instrument-journeys` skill.
+
 ## Reporting requirements
 
 Every failed rule must carry three things beyond pass/fail. Binary findings do not survive contact with fifty services — this is the substance of Elastic's critique of the Instrumentation Score spec, filed as spec issue #43:
