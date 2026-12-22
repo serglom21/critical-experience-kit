@@ -326,3 +326,42 @@ func signup(ctx context.Context) {
     def test_go_test_files_are_not_the_product(self):
         doc = build(repo({"main.go": "package main\n", "x_test.go": self.GO}), "t")
         self.assertFalse(doc["sdk"]["go"]["imported"])
+
+
+class TestScanSignals(unittest.TestCase):
+    def test_finds_existing_logger_and_metric_names_for_reuse(self):
+        """Wrong output (before): the spec asked for a new logger and a new counter in a
+        service that already had `logger.error` and `orders_failed_total`."""
+        import tempfile
+        from code_scan import scan_signals
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)
+            (p / "svc.py").write_text(
+                "import logging\nlogger = logging.getLogger('x')\n"
+                "logger.error('boom')\nstatsd.increment('orders_failed_total')\n"
+                "sentry_sdk.capture_exception(e)\n")
+            s = scan_signals(p)
+        self.assertIn("logger.error", s["loggers"])
+        self.assertIn("orders_failed_total", s["metrics"])
+        self.assertEqual(s["capture_calls"], 1)
+        self.assertFalse(s["sentry_logger"])
+
+
+class TestScanSampleRate(unittest.TestCase):
+    def _scan(self, files: dict):
+        import tempfile
+        from code_scan import scan_sample_rate
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in files.items():
+                (Path(d) / name).write_text(text)
+            return scan_sample_rate(Path(d))
+
+    def test_one_literal_is_read(self):
+        self.assertEqual(self._scan({"a.ts": "Sentry.init({ tracesSampleRate: 0.1, })"}), 0.1)
+        self.assertEqual(self._scan({"a.py": "sentry_sdk.init(traces_sample_rate=1.0)\n"}), 1.0)
+
+    def test_two_different_literals_mean_unknown_not_a_guess(self):
+        self.assertIsNone(self._scan({"a.ts": "tracesSampleRate: 0.1,", "b.ts": "tracesSampleRate: 1.0,"}))
+
+    def test_an_expression_is_unknown(self):
+        self.assertIsNone(self._scan({"a.ts": "tracesSampleRate: Number(process.env.RATE),"}))

@@ -272,6 +272,43 @@ class TestApply(unittest.TestCase):
         self.assertEqual(steps, ["session"])
 
 
+class TestQuestionsAndSignals(unittest.TestCase):
+    def _kept(self, **extra):
+        doc = json.loads(json.dumps(SAMPLE))
+        apply_decisions(doc, {"journeys": [
+            {"id": "checkout", "keep": True, "business_impact": "critical", **extra},
+            {"id": "web", "keep": False},
+        ]})
+        return doc["journeys"][0]
+
+    def test_questions_and_declined_signals_are_recorded_as_given(self):
+        j = self._kept(questions="Q1, Q2", declined_signals="metrics", sandbox="staging")
+        self.assertEqual(j["questions"], ["Q1", "Q2"])
+        self.assertEqual(j["signals"]["declined"], ["metrics"])
+        self.assertEqual(j["sandbox"], "staging")
+
+    def test_absent_fields_leave_the_journey_alone(self):
+        """Nothing is inferred: no questions given means none recorded, so the spec says
+        the starter set was assumed instead of pretending someone chose it."""
+        j = self._kept()
+        self.assertNotIn("questions", j)
+        self.assertNotIn("signals", j)
+
+    def test_round_trip_through_journeys_yaml(self):
+        import yaml
+        j = self._kept(questions=["Q1", "Which warehouse is slowest?"],
+                       declined_signals=["logs"], log_rejected=True)
+        doc = {"version": 1, "journeys": [j]}
+        back = yaml.safe_load(dump_journeys(doc))["journeys"][0]
+        self.assertEqual(back["questions"], ["Q1", "Which warehouse is slowest?"])
+        self.assertEqual(back["signals"], {"declined": ["logs"], "log_rejected": True})
+
+    def test_review_page_asks_for_questions(self):
+        page = _page(json.loads(json.dumps(SAMPLE))).decode()
+        self.assertIn("What do you want to be able to answer?", page)
+        self.assertIn('name="questions-checkout"', page)
+
+
 class TestPostApply(unittest.TestCase):
     def test_post_writes_yaml_and_stamp(self):
         """The browser path is POST /apply. A GET-only server looked like it

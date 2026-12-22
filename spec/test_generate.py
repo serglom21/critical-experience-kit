@@ -99,8 +99,11 @@ class TestApiSection(unittest.TestCase):
 
     def test_no_companion_section_5_stays_span_only(self):
         """A span-only gap used to still list logger/metrics in §5 because the
-        generator dumped the whole SDK surface. Companions are opt-in."""
-        text = render_spec(_rj(), _gj(), {"org": "t", "stats_period": "x"}, ["javascript"])
+        generator dumped the whole SDK surface. Companions are opt-in: here no
+        run can fail and every run is sampled, so spans are enough."""
+        rj = _rj()
+        rj["roles"]["outcome"]["values"] = ["completed", "rejected"]
+        text = render_spec(rj, _gj(), _doc(1.0), ["javascript"])
         body = text.split("## 6.")[0]
         self.assertNotIn("Sentry.logger", body)
         self.assertNotIn("Sentry.metrics.count", body)
@@ -140,7 +143,7 @@ class TestCompanionSignals(unittest.TestCase):
         self.assertIn("capture_exception", text)
         self.assertIn("Fingerprint", text)
         why = render_why(rj, gj)
-        self.assertIn("Issues will group by coded reason.", why)
+        self.assertIn("Issues group by coded reason.", why)
 
     def test_abandoned_only_does_not_ask_captureException(self):
         """Wrong output treated abandoned as a triageable failure and asked
@@ -163,7 +166,7 @@ class TestCompanionSignals(unittest.TestCase):
         self.assertIn("**double**", body)
         self.assertNotIn("increment", body)
         why = render_why(_rj(), gj, {"traces_sample_rate": 0.01})
-        self.assertIn("Metrics keep magnitude when traces are sampled.", why)
+        self.assertIn("A metric keeps the exact value when spans are sampled.", why)
 
     def test_ce009_full_sample_or_unset_stays_span_attribute(self):
         """Wrong output always recommended metrics whenever CE-009 failed."""
@@ -174,13 +177,14 @@ class TestCompanionSignals(unittest.TestCase):
             self.assertNotIn("Sentry.metrics.count", body, f"rate={rate}")
             self.assertIn("checkout.value", body)
 
-    def test_unknown_sample_rate_does_not_invent_a_log_companion(self):
-        """Wrong output assumed traces were sampled and asked for Sentry.logger
-        with no rate on the snapshot."""
+    def test_unknown_sample_rate_does_not_invent_a_metric(self):
+        """Wrong output assumed traces were sampled and asked for a metric with no
+        rate on the snapshot. A failed run still gets its log: that no longer
+        depends on the rate."""
         gj = _gap(_finding("CE-004", "checkout.id"))
         text = render_spec(_rj(), gj, _doc(), ["javascript"])
         body = text.split("## 6.")[0]
-        self.assertNotIn("Sentry.logger", body)
+        self.assertNotIn("Sentry.metrics", body)
         self.assertIn("checkout.id", body)
 
     def test_ce004_low_sample_rate_asks_structured_log(self):
@@ -192,7 +196,7 @@ class TestCompanionSignals(unittest.TestCase):
         self.assertIn("Sentry.logger", body)
         self.assertIn("enableLogs", body)
         why = render_why(_rj(), gj, {"traces_sample_rate": 0.01})
-        self.assertIn("Logs keep the instance when traces are sampled.", why)
+        self.assertIn("A log holds the detail a span attribute cannot.", why)
 
     def test_python_error_companion_uses_capture_exception_not_setAttribute(self):
         rj = _rj()
@@ -203,6 +207,143 @@ class TestCompanionSignals(unittest.TestCase):
         self.assertIn("capture_exception", body)
         self.assertNotIn("span.setAttribute", body)
         self.assertNotIn("Sentry.startSpan", body)
+
+
+class TestSignalSelection(unittest.TestCase):
+    """The skill's rule: choose the signal for each fact, one signal per fact, each tied
+    to a ranked question. Sampling is an input, not the gate."""
+
+    def _rj_failed(self):
+        rj = _rj()
+        rj["roles"]["outcome"]["values"] = ["completed", "failed"]
+        return rj
+
+    def test_failed_run_gets_error_and_log_even_at_full_sampling(self):
+        """Wrong output (old policy) gave a failed run no log at 100% sampling, so
+        the failure detail a span attribute cannot hold was never captured."""
+        from signals_policy import companions
+        import generate
+        kinds = {c["kind"] for c in generate.companion_signals(self._rj_failed(), _gj(), {"traces_sample_rate": 1.0})}
+        self.assertEqual(kinds, {"error", "log"})
+
+    def test_rejected_run_gets_no_error_and_no_log_by_default(self):
+        import generate
+        rj = _rj()
+        rj["roles"]["outcome"]["values"] = ["completed", "rejected"]
+        self.assertEqual(generate.companion_signals(rj, _gj(), {"traces_sample_rate": 1.0}), [])
+
+    def test_rejected_log_only_when_the_person_asked(self):
+        import generate
+        rj = _rj()
+        rj["roles"]["outcome"]["values"] = ["completed", "rejected"]
+        rj["signals"] = {"log_rejected": True}
+        kinds = [c["kind"] for c in generate.companion_signals(rj, _gj(), {"traces_sample_rate": 1.0})]
+        self.assertEqual(kinds, ["log"])
+
+    def test_declined_signal_is_not_emitted(self):
+        import generate
+        rj = self._rj_failed()
+        rj["signals"] = {"declined": ["log"]}
+        kinds = {c["kind"] for c in generate.companion_signals(rj, _gj(), {"traces_sample_rate": 1.0})}
+        self.assertEqual(kinds, {"error"})
+
+    def test_at_most_three_metrics(self):
+        import generate
+        rj = self._rj_failed()
+        rj["business_impact"] = "critical"
+        p = generate.signal_plan(rj, _gj(), {"traces_sample_rate": 0.01})
+        self.assertLessEqual(len(p["metrics"]), 3)
+
+    def test_existing_logger_is_reused_not_duplicated(self):
+        import generate
+        rj = self._rj_failed()
+        rj["existing_signals"] = {"loggers": ["logger.error"]}
+        text = " ".join(c["text"] for c in generate.companion_signals(rj, _gj(), {"traces_sample_rate": 1.0}))
+        self.assertIn("already logs through `logger.error`", text)
+
+    def test_spans_enough_is_stated_with_a_reason(self):
+        import generate
+        rj = _rj()
+        rj["roles"]["outcome"]["values"] = ["completed", "rejected"]
+        p = generate.signal_plan(rj, _gj(), {"traces_sample_rate": 1.0})
+        self.assertTrue(p["spans_enough"])
+        self.assertIn("every run is sampled", p["spans_enough"])
+
+    def test_unknown_sample_rate_is_spans_only_not_spans_enough(self):
+        """Wrong output claimed spans were enough with no sample rate on record."""
+        import generate
+        rj = _rj()
+        rj["roles"]["outcome"]["values"] = ["completed", "rejected"]
+        p = generate.signal_plan(rj, _gj(), None)
+        self.assertIsNone(p["spans_enough"])
+        self.assertIn("not known", p["spans_only_note"])
+
+    def test_critical_metric_only_when_a_person_set_critical(self):
+        import generate
+        rj = self._rj_failed()
+        self.assertFalse(generate.signal_plan(rj, _gj(), {"traces_sample_rate": 1.0})["metrics"])
+        rj["business_impact"] = "critical"
+        names = [m["name"] for m in generate.signal_plan(rj, _gj(), {"traces_sample_rate": 1.0})["metrics"]]
+        self.assertIn("<journey>.value", names)
+
+
+class TestScrubSafeNames(unittest.TestCase):
+    def test_ce014_failure_becomes_a_rename_requirement(self):
+        """Wrong output: no rule looked at names, so `checkout.order_8f3a9c1d22` passed
+        and every query on it later returned nothing."""
+        import generate
+        gj = _gap(_finding("CE-014", "checkout.order_8f3a9c1d22",
+                           "names that embed variable data: `checkout.order_8f3a9c1d22`"))
+        reqs = generate.build_requirements(_rj(), gj, _doc())
+        r = [x for x in reqs if x["rule"] == "CE-014"]
+        self.assertEqual(len(r), 1)
+        self.assertIn("variable data", r[0]["text"])
+
+
+class TestQuestions(unittest.TestCase):
+    def test_every_requirement_traces_to_a_question_or_is_exempt(self):
+        import generate
+        gj = _gap(_finding("CE-008", "checkout.failure_reason"), _finding("CE-004", "checkout.id"))
+        reqs = generate.build_requirements(_rj(), gj, _doc())
+        for r in reqs:
+            self.assertTrue(r.get("serves") or r["rule"] in {"-", "PROV", "CE-001", "CE-002",
+                            "CE-006", "CE-007", "CE-012", "CE-013"}, r["rule"])
+
+    def test_recorded_questions_defer_requirements_nobody_asked_for(self):
+        """'No question, no requirement': a segment ask is dropped when the person's
+        questions never ask about segments."""
+        import generate
+        rj = _rj()
+        rj["questions"] = ["Q1", "Q2"]
+        rj["roles"]["actor_segment"] = [{"attribute": "plan"}]
+        gj = _gap(_finding("CE-011", "plan"))
+        reqs, deferred = generate.build_requirements_ex(rj, gj, _doc())
+        self.assertFalse([r for r in reqs if r["rule"] == "CE-011"])
+        self.assertEqual([r["rule"] for r in deferred], ["CE-011"])
+
+    def test_unrecorded_questions_assume_the_starter_set_and_drop_nothing(self):
+        import generate
+        gj = _gap(_finding("CE-011", "plan"))
+        rj = _rj()
+        rj["roles"]["actor_segment"] = [{"attribute": "plan"}]
+        reqs, deferred = generate.build_requirements_ex(rj, gj, _doc())
+        self.assertFalse(deferred)
+
+    def test_a_custom_question_keeps_the_step_requirements(self):
+        """Wrong output dropped CE-003/CE-004 when only Q1, Q2, Q6 and a custom 'why do
+        orders stall' question were asked: the custom question needs the steps."""
+        import generate
+        rj = _rj()
+        rj["questions"] = ["Q1", "Why do orders stall?"]
+        gj = _gap(_finding("CE-003", "checkout"))
+        reqs, deferred = generate.build_requirements_ex(rj, gj, _doc())
+        self.assertTrue([r for r in reqs if r["rule"] == "CE-003"])
+        self.assertFalse(deferred)
+
+    def test_custom_questions_are_numbered_from_q9(self):
+        import questions as Q
+        qs = Q.normalise(["Q1", "Which warehouse is slowest?"])
+        self.assertEqual([q["id"] for q in qs], ["Q1", "Q9"])
 
 
 if __name__ == "__main__":
