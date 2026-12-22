@@ -14,7 +14,7 @@ This replaces an earlier policy that added logs and metrics only when the sample
 
 ## Errors: `Sentry.captureException` / `sentry_sdk.capture_exception`
 
-Implements *failure reason* as something Issues and Seer can triage.
+Implements *failure reason* as something Issues can triage.
 
 **When** all of: the journey has a failed outcome (a non-success that is not only
 `abandoned`, `cancelled` or `rejected`); Q2 (why do they fail) is among the questions; the person
