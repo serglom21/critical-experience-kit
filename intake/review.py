@@ -100,6 +100,31 @@ def dump_journeys(doc: dict) -> str:
             L.append(f"    business_impact: {j['business_impact']}")
         if j.get("notes"):
             L.append(f"    notes: {q(j['notes'])}")
+        if j.get("owner"):
+            L.append(f"    owner: {q(j['owner'])}")
+        if j.get("sandbox"):
+            L.append(f"    sandbox: {q(j['sandbox'])}")
+        if j.get("questions"):
+            L.append("    questions:  # ranked, most important first")
+            for qq in j["questions"]:
+                if isinstance(qq, dict):
+                    bits = ", ".join(f"{k}: {q(v)}" for k, v in qq.items() if k != "tags" and v)
+                    L.append(f"      - {{{bits}}}")
+                else:
+                    L.append(f"      - {q(qq)}")
+        sg = j.get("signals") or {}
+        if sg:
+            L.append("    signals:")
+            if sg.get("declined"):
+                L.append("      declined: [" + ", ".join(str(x) for x in sg["declined"]) + "]")
+            if sg.get("log_rejected"):
+                L.append("      log_rejected: true")
+        ex = j.get("existing_signals") or {}
+        if ex:
+            L.append("    existing_signals:")
+            for k in ("loggers", "metrics"):
+                if ex.get(k):
+                    L.append(f"      {k}: [" + ", ".join(q(x) for x in ex[k]) + "]")
         ck = j.get("correlation_key") or {}
         if ck.get("attribute"):
             L.append("    correlation_key:")
@@ -153,6 +178,39 @@ def dump_journeys(doc: dict) -> str:
     return "\n".join(L) + "\n"
 
 
+def _as_list(v) -> list:
+    if isinstance(v, str):
+        return [s.strip() for s in v.split(",") if s.strip()]
+    return list(v) if isinstance(v, list) else []
+
+
+def _apply_signal_choices(j: dict, item: dict) -> None:
+    """Record what the person said about questions and signals. Nothing is inferred:
+    a field absent from the payload leaves the journey as it was."""
+    if item.get("questions") is not None:
+        qs = [x for x in _as_list(item["questions"]) if x]
+        if qs:
+            j["questions"] = qs
+        else:
+            j.pop("questions", None)
+    declined = item.get("declined_signals")
+    log_rej = item.get("log_rejected")
+    if declined is not None or log_rej is not None:
+        sg = dict(j.get("signals") or {})
+        if declined is not None:
+            d = [x for x in _as_list(declined) if x]
+            sg["declined"] = d
+            if not d:
+                sg.pop("declined")
+        if log_rej is not None:
+            sg["log_rejected"] = bool(log_rej)
+        j["signals"] = sg
+    if item.get("owner"):
+        j["owner"] = str(item["owner"])
+    if item.get("sandbox"):
+        j["sandbox"] = str(item["sandbox"])
+
+
 def apply_decisions(doc: dict, decisions: dict) -> dict:
     """Mutate journeys from a review payload. Does not invent impact."""
     by_id = {j["id"]: j for j in doc.get("journeys") or [] if j.get("id")}
@@ -176,6 +234,7 @@ def apply_decisions(doc: dict, decisions: dict) -> dict:
             j["excluded"] = False
             j.pop("excluded_reason", None)
             j["business_impact"] = impact
+            _apply_signal_choices(j, item)
             # A human keeping a candidate is a declaration.
             if str(j.get("source") or "").startswith("discovered:"):
                 j["source"] = "declared"
@@ -1050,6 +1109,14 @@ def _row(journey: dict, observed: dict | None, traces: list[dict] | None,
           <label>Which of those count as success
             <input type="text" name="success-{jid}" value=""></label>
         </details>
+        <details class="adjust" open>
+          <summary>What do you want to be able to answer?</summary>
+          <label>Questions, most important first (starter ids Q1 to Q8 or your own words, one per line)
+            <textarea name="questions-{jid}" rows="4" placeholder="Q1&#10;Q2&#10;Which warehouse is slowest?">{_e(chr(10).join(str(x.get('id') or x.get('text') or '') if isinstance(x, dict) else str(x) for x in (journey.get('questions') or [])))}</textarea></label>
+          <p class="hint">Q1 how many completed, failed or rejected per day · Q2 why they fail · Q3 where runs stop · Q4 which step is slow · Q5 worse for some users · Q6 what failures cost · Q7 how many never finish · Q8 did a release make it worse</p>
+          <label>Signals you do not want (comma-separated: errors, logs, metrics)
+            <input type="text" name="declined-{jid}" value="{_e(', '.join((journey.get('signals') or dict()).get('declined') or []))}"></label>
+        </details>
       </section>
     </div>
     <details class="sentry-view">
@@ -1396,6 +1463,9 @@ document.getElementById("f").addEventListener("submit", async (e) => {
       drop_steps: [...row.querySelectorAll("input.step")].filter((el) => !el.checked).map((el) => el.dataset.step),
       outcome_values: row.querySelector('input[name="outcome-' + id + '"]').value,
       success_values: row.querySelector('input[name="success-' + id + '"]').value,
+      questions: row.querySelector('textarea[name="questions-' + id + '"]').value
+        .split("\\n").map((s) => s.trim()).filter(Boolean),
+      declined_signals: row.querySelector('input[name="declined-' + id + '"]').value,
     };
   });
   const btn = document.getElementById("save");
@@ -1441,8 +1511,14 @@ them.
    - **critical**: needs an immediate response
    - **important**: fix within a day
    - **normal**: fix in the normal course of work
-4. Accept at most {max_picks}. If the user wants more, they can run the review again later.
-5. Read back the final selection and ask the user to confirm before saving.
+4. For each journey they keep, ask what they want to be able to answer about it, most
+   important first. Offer the starter questions: Q1 how many completed, failed or rejected
+   per day; Q2 why they fail; Q3 where runs stop; Q4 which step is slow; Q5 is it worse for
+   some users; Q6 what failures cost; Q7 how many never finish; Q8 did a release make it
+   worse. They may reorder, drop or add their own. Also ask whether they want logs or
+   metrics left out. Record only what they say.
+5. Accept at most {max_picks}. If the user wants more, they can run the review again later.
+6. Read back the final selection, questions included, and ask the user to confirm before saving.
 
 If you have access to the user's Sentry org (for example the Sentry MCP), you may note which
 candidates already have alerts or dashboards. Present it as context only.
@@ -1454,7 +1530,8 @@ carry the level the user gave; all others have `"keep": false`:
 ```json
 {{"reviewed_via": "agent conversation",
   "journeys": [
-    {{"id": "checkout", "keep": true, "business_impact": "critical"}},
+    {{"id": "checkout", "keep": true, "business_impact": "critical",
+     "questions": ["Q1", "Q2", "Which warehouse is slowest?"], "declined_signals": ["metrics"]}},
     {{"id": "settings", "keep": false}}
   ]}}
 ```

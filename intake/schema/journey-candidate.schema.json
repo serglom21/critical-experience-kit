@@ -47,6 +47,38 @@
           "description": "Alternate names used to force a cross-source match when normalized names differ."
         },
         "owner": { "type": "string" },
+        "questions": {
+          "type": "array",
+          "description": "HUMAN-RANKED business questions this journey must answer, most important first. Starter ids (Q1..Q8) or the person's own text. Every requirement in the spec traces to one of them.",
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "object", "required": [], "additionalProperties": false,
+                "properties": { "id": { "type": "string" }, "text": { "type": "string" },
+                                "dimension": { "type": "string" }, "needs": { "type": "string" },
+                                "tags": { "type": "array", "items": { "type": "string" } } } }
+            ]
+          }
+        },
+        "signals": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The person's choices about signals beyond spans.",
+          "properties": {
+            "declined": { "type": "array", "items": { "enum": ["error", "errors", "log", "logs", "metric", "metrics"] } },
+            "log_rejected": { "type": "boolean" }
+          }
+        },
+        "existing_signals": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Loggers and metric names already in the code, found by the scan; reused by name, not duplicated.",
+          "properties": {
+            "loggers": { "type": "array", "items": { "type": "string" } },
+            "metrics": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "sandbox": { "type": "string", "description": "Where the implementer may verify without real effects. Left unset, the handoff says NO SANDBOX NAMED and the agent stops." },
         "observed_volume": {
           "type": "integer",
           "minimum": 0,

@@ -214,6 +214,22 @@ class TestSpanRules(unittest.TestCase):
         self.assertIn("38%", f.extent)
 
 
+class TestScrubSafeNames(unittest.TestCase):
+    def test_ce014_flags_a_step_name_that_embeds_an_id(self):
+        """Wrong output: a declared step span_name like `checkout.order_8f3a9c1d22` passed
+        every rule, then every query on it returned nothing."""
+        j = journey()
+        j["roles"]["steps"][1]["span_name"] = "checkout.order_8f3a9c1d22"
+        g = analyze_journey(j, observed())
+        self.assertTrue(failed(g, "CE-014"))
+
+    def test_ce014_passes_ordinary_route_names(self):
+        j = journey()
+        j["roles"]["steps"][1]["span_name"] = "POST /api/checkout"
+        g = analyze_journey(j, observed())
+        self.assertFalse(failed(g, "CE-014"))
+
+
 class TestAttributeRules(unittest.TestCase):
     def test_ce004_missing_correlation_key(self):
         obs = observed(attributes=[
