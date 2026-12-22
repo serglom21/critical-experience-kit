@@ -148,12 +148,11 @@ checked against Sentry instead. This single fact shaped the architecture.
 `docs/define-your-own-telemetry-schema.md` example is stale. Max one dependency
 (weaver#604). `prefix:` is rejected outright.
 
-**Sentry API surface.** `GET /trace-items/attributes/?dataset=spans` is public and
-documented, and returns `attributeSource.source_type` — `sentry` for SDK-provided,
-`user` for customer-defined. That field is the automatic-vs-custom discriminator
-and beats any naming heuristic. Span row/aggregate query is **not** publicly
-documented; `/events/?dataset=spans` is what Trace Explorer and the MCP call, so
-it is fenced behind `--unsafe-span-query`.
+**Sentry data surface.** All live reads go through the Sentry MCP (`search_traces`,
+`search_attributes`, `find_projects`), signed in with `sentry-cex login`; the CLI makes no
+direct REST calls. `search_attributes` returns `source` (`sentry` vs `user`), the
+automatic-vs-custom discriminator that beats any naming heuristic. Dashboards are created
+with `create_dashboard` (`sentry-cex dashboards push`).
 
 **Docs are fetchable as markdown.** Append `.md` to any `docs.sentry.io` or
 `develop.sentry.dev` URL. A 404 returns the sibling page list for that section,

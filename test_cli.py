@@ -22,14 +22,20 @@ KIT = Path(__file__).resolve().parent
 CLI = KIT / "cli.py"
 
 
+_EMPTY_CONFIG = tempfile.mkdtemp(prefix="cex-empty-config-")
+
+
 def ce(*args: str, cwd: Path | None = None, env: dict | None = None,
        timeout: float = 180) -> subprocess.CompletedProcess:
     e = dict(os.environ)
     # A developer's real proxy token or model key must never make a test call a model:
     # `sentry-cex discover` picks the LLM explorer automatically when one is set.
     for k in ("CE_PROXY_URL", "CE_PROXY_TOKEN", "OPENROUTER_API_KEY",
-              "SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT", "SENTRY_URL"):
+              "SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT", "SENTRY_URL",
+              "SENTRY_MCP_URL", "SENTRY_CEX_MCP_TOKEN"):
         e.pop(k, None)
+    # A developer's real Sentry login must never be picked up by a test.
+    e["SENTRY_CEX_CONFIG_DIR"] = _EMPTY_CONFIG
     if env:
         e.update(env)
     return subprocess.run([sys.executable, str(CLI), *args], capture_output=True,
@@ -74,7 +80,7 @@ class TestDoctor(unittest.TestCase):
     def test_reports_python_and_core_deps(self):
         r = ce("doctor")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        for item in ("python", "PyYAML", "node", "SENTRY_AUTH_TOKEN", "weaver",
+        for item in ("python", "PyYAML", "node", "Sentry MCP login", "weaver",
                      "stage scripts", "sentry-cex on PATH"):
             self.assertIn(item, r.stdout)
 
@@ -443,19 +449,17 @@ class TestDiscover(unittest.TestCase):
             self.assertIn("explorer: heuristic", r.stderr)
             self.assertIn("much less accurate", r.stderr)
 
-    def test_sentry_without_token_writes_mcp_prompt(self):
+    def test_sentry_without_login_writes_mcp_prompt(self):
         with tempfile.TemporaryDirectory() as d:
             service = Path(d)
             self._checkout_service(service)
-            env = {"SENTRY_AUTH_TOKEN": ""}
-            r = ce("discover", "--sentry", cwd=service, env=env)
+            r = ce("discover", "--sentry", cwd=service)
             self.assertEqual(r.returncode, 0, r.stderr[-1500:])
             self.assertTrue((service / "ce-work" / "SENTRY-MCP.md").exists())
             self.assertIn("search_traces", (service / "ce-work" / "SENTRY-MCP.md").read_text())
 
-    def test_sentry_mcp_file_without_a_token_adds_span_names(self):
-        """With only the Sentry MCP (no API token), discover ignored a saved
-        mcp-spans.json and kept the scan alone."""
+    def test_sentry_mcp_file_without_a_login_adds_span_names(self):
+        """Results the customer's agent saved, with no login, are still used."""
         with tempfile.TemporaryDirectory() as d:
             service = Path(d)
             self._checkout_service(service)
@@ -471,9 +475,9 @@ class TestDiscover(unittest.TestCase):
             self.assertIn("merged", obs["_provenance"])
             self.assertEqual([a["key"] for a in obs["attributes"]], ["checkout.id"])
 
-    def test_sentry_org_without_token_or_mcp_writes_the_agent_task(self):
-        """The MCP path needs no token: discover writes the agent's task with the org
-        filled in, and says what to do, instead of only "No SENTRY_AUTH_TOKEN"."""
+    def test_sentry_org_without_login_or_mcp_writes_the_agent_task(self):
+        """Not signed in: discover writes the agent's task with the org filled in, and
+        says to run `sentry-cex login` or hand the task to the agent."""
         with tempfile.TemporaryDirectory() as d:
             service = Path(d)
             self._checkout_service(service)
@@ -483,7 +487,33 @@ class TestDiscover(unittest.TestCase):
             self.assertIn("Organization: `acme`", task)
             self.assertIn("--org acme --project web --from-mcp ce-work/mcp-spans.json", task)
             self.assertIn("search_attributes", task)
-            self.assertIn("sentry: give ce-work/SENTRY-MCP.md to your coding agent", r.stderr)
+            self.assertIn("sentry: not signed in. Run `sentry-cex login`", r.stderr)
+            self.assertIn("give ce-work/SENTRY-MCP.md to your coding agent", r.stderr)
+
+    def test_signed_in_discover_reads_sentry_through_the_mcp(self):
+        sys.path.insert(0, str(CLI.parent))
+        from unittest import mock
+        from sentry_mcp import oauth
+        from sentry_mcp.fake_server import Fake
+        from sentry_mcp.test_mcp import fake_browser
+        srv, cfg = Fake(), tempfile.mkdtemp()
+        try:
+            with mock.patch.dict(os.environ, {"SENTRY_CEX_CONFIG_DIR": cfg}), \
+                    mock.patch.object(oauth.webbrowser, "open", fake_browser):
+                oauth.login(srv.url, say=lambda *_: None, timeout=20)
+            with tempfile.TemporaryDirectory() as d:
+                service = Path(d)
+                self._checkout_service(service)
+                r = ce("discover", cwd=service, env={"SENTRY_ORG": "acme", "SENTRY_PROJECT": "web",
+                                                     "SENTRY_MCP_URL": srv.url,
+                                                     "SENTRY_CEX_CONFIG_DIR": cfg})
+                self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+                self.assertIn("via the Sentry MCP (signed in)", r.stderr)
+                obs = json.loads((service / "ce-work" / "observed.json").read_text())
+                self.assertIn("POST /api/checkout", [s["name"] for s in obs["span_names"]])
+                self.assertTrue(any(t == "search_traces" for t, _ in srv.calls))
+        finally:
+            srv.close()
 
 
 class TestLocalWorkdir(unittest.TestCase):

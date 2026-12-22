@@ -1,4 +1,4 @@
-"""Live Sentry snapshot: merge, MCP parsing, auth hints, region lookup. All offline."""
+"""Live Sentry snapshot: merge and MCP result parsing. All offline."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ import os
 import sys
 import tempfile
 import unittest
-import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -105,46 +104,14 @@ class TestMcpAttributes(unittest.TestCase):
         self.assertEqual(len(ss.from_mcp(p)[2]), 2)
 
 
-class TestAuth(unittest.TestCase):
-    def test_org_token_gets_a_specific_hint(self):
-        """Organization tokens only carry org:ci; a bare 403 did not say so."""
-        self.assertIn("organization token", ss._auth_hint(403, "sntrys_abc"))
-        self.assertIn("org:read", ss._auth_hint(401, "sntryu_abc"))
-        self.assertEqual(ss._auth_hint(500, "x"), "")
-
-
-class TestRegion(unittest.TestCase):
-    def test_region_from_org_details(self):
-        body = json.dumps({"slug": "acme", "links": {"regionUrl": "https://de.sentry.io"}}).encode()
-
-        class R(io.BytesIO):
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *a):
-                return False
-
-        with mock.patch.object(ss.urllib.request, "urlopen", lambda req, timeout=0: R(body)):
-            self.assertEqual(ss.region_url("acme", "t"), "https://de.sentry.io")
-
-    def test_falls_back_to_the_given_host(self):
-        def boom(req, timeout=0):
-            raise urllib.error.URLError("offline")
-        with mock.patch.object(ss.urllib.request, "urlopen", boom):
-            self.assertEqual(ss.region_url("acme", "t", "https://sentry.example.com"),
-                             "https://sentry.example.com")
-
-
 class TestSnapshotWithoutToken(unittest.TestCase):
     def test_mcp_only_merges_into_the_scan(self):
-        """People with the Sentry MCP but no API token had no way to use it: snapshot
-        refused to run without a token."""
+        """Results the customer's own agent saved work with no login."""
         d = Path(tempfile.mkdtemp())
         (d / "mcp.json").write_text(json.dumps([NAMES, OPS, ATTRS_QUERY]))
         (d / "observed.json").write_text(json.dumps(SCAN))
-        with mock.patch.dict(os.environ, {"SENTRY_AUTH_TOKEN": ""}):
-            rc = ss.main(["--org", "acme", "--from-mcp", str(d / "mcp.json"),
-                          "--merge-into", str(d / "observed.json")])
+        rc = ss.main(["--org", "acme", "--from-mcp", str(d / "mcp.json"),
+                      "--merge-into", str(d / "observed.json")])
         self.assertEqual(rc, 0)
         out = json.loads((d / "observed.json").read_text())
         self.assertIn("POST /api/checkout", [s["name"] for s in out["span_names"]])
